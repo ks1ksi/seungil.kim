@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+<defs><mask id="slash"><circle fill="white" r="15.25" cx="24" cy="24"/><ellipse stroke="black" stroke-width="5.4" fill="none" cx="24" cy="21.8" rx="23.5" ry="6.8" transform="rotate(-33 24 24)"/></mask></defs>
+<path fill="#e8f3ff" mask="url(#slash)" d="M0 0H48V48H0Z"/>
+<path fill="none" stroke="#e8f3ff" stroke-width="2.1" stroke-linecap="round" d="M6 19.6C-6.4 33.2 40.8 33.3 46.9 25.2Q48.2 22.7 42.3 20" transform="rotate(-33 24 24)"/>
+<path fill="#bacfff" d="M37.5 1q.7 4.5 5 5-4.3.6-5 5-.6-4.4-5-5 4.4-.5 5-5Z"/>
+</svg>
