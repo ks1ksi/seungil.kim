@@ -456,9 +456,10 @@
     }
     far.globalAlpha=1;
     if(!paused&&time>=nextMeteor){
-      const speed=240+rng()*210;
-      rockets.push({x:(.25+.78*rng())*screenW,y:(.05+.57*rng())*screenH,
+      const speed=240+rng()*210,x=.25+.78*rng();
+      rockets.push({x:x*screenW,y:(.05+.57*rng())*screenH,
         sx:-speed,sy:speed*(.39+rng()*.49),t:0});
+      trigger('orbit-meteor',clamp(2*x-1,-1,1));
       nextMeteor=time+6+rng()*9;
     }
     for(let i=rockets.length-1;i>=0;i--){
@@ -659,6 +660,7 @@
     if(ride&&!ride.switched){
       // Reversing before the crossing keeps the current view and its textures.
       if(i===idx){
+        trigger('orbit-cancel');
         const t=progress(ride,now);
         const back=1-Math.min(1,t/CROSSING)*(1-CROSSING);
         ride.offset+=t-back;
@@ -672,8 +674,13 @@
     const rewind=(1-t)*CROSSING/(1-CROSSING);
     const offset=ride?ride.offset+t-rewind:launchCharge*.18;
     const duration=warp?WARP_MS:SWITCH_MS;
+    if(ride)trigger('orbit-cancel');
     ride={start:now-rewind*duration,to:i,switched:false,duration,offset,launchCharge,force:warp?1:.64};
-    trigger('orbit-jump',warp);wake();
+    // Audio schedules in seconds from now, including any shortened departure.
+    trigger('orbit-jump',{
+      warp,crossing:Math.max(0,CROSSING-rewind)*duration/1000,duration:(1-rewind)*duration/1000
+    });
+    wake();
   }
   let priorPose,priorSky,priorOpacity;
   function tick(now){
@@ -706,7 +713,11 @@
     }
     if(press&&press.eligible&&!ride){
       const t=clamp((now-press.at-105)/600,0,1);
-      if(t>.24&&!press.primed){press.primed=true;prepare((idx+1)%4)}
+      if(t>.24&&!press.primed){
+        press.primed=true;
+        trigger('orbit-charge',true);
+        prepare((idx+1)%4);
+      }
       charging=t;
       charge.style.opacity=String(Math.min(1,t*8));
       meter.style.strokeDashoffset=String(1-t);
@@ -731,6 +742,7 @@
       strength=mix(t<.5?ride.launchCharge*.40:0,ride.force,wave);
       if(t===1)ride=null;
     }
+    reportMotion(now);
     const fieldScale=1+strength*.25;
     const skyPose='translate3d('+px*7+'px,'+py*7+'px,0) scale('+fieldScale+')';
     if(skyPose!==priorSky){sky.style.transform=skyPose;priorSky=skyPose}
@@ -763,6 +775,7 @@
     wake();
   }
   function releaseCharge(){
+    if(press?.eligible&&press.primed)trigger('orbit-charge',false);
     charging=0;
     if(press)press.eligible=false;
     charge.style.opacity='0';meter.style.strokeDashoffset='1';
@@ -792,6 +805,25 @@
   }
   const fingers=new Map();
   let pinch=0,initial=0,previous=0,grabbed=false,wasPinch=false;
+  // Ignore auto-spin and tap impulses. Sample the hand-driven turn and its
+  // inertia on the existing frame loop, sending a final zero even if it sleeps.
+  let handTurn=false,lastMotion=0,sentSpeed=0,sentZoom=1,sentFocus=false;
+  function reportMotion(now){
+    if(!handTurn&&!sentSpeed&&sentZoom===zoomTarget&&sentFocus===focused)return;
+    if(dragging&&now-previous>90)handTurn=false;
+    let speed=handTurn?Math.min(1,Math.abs(velocity)*1.5+Math.abs(rollVelocity)*.45):0;
+    if(speed<.025){handTurn=false;speed=0}
+    const settled=Math.abs(zoom-zoomTarget)<.001;
+    const level=settled?zoomTarget:zoom;
+    const stopped=sentSpeed>0&&!speed;
+    if(sentFocus===focused&&!stopped){
+      if(now-lastMotion<50&&(!paused||dragging))return;
+      const zoomChanged=settled?level!==sentZoom:Math.abs(level-sentZoom)>=.005;
+      if(!zoomChanged&&Math.abs(speed-sentSpeed)<.025)return;
+    }
+    sentSpeed=speed;sentZoom=level;sentFocus=focused;lastMotion=now;
+    trigger('orbit-motion',{speed,zoom:level,immersive:focused});
+  }
   function distance(){
     const [a,b]=fingers.values();
     return Math.hypot(a.x-b.x,a.y-b.y);
@@ -830,6 +862,7 @@
     roll+=deflect;
     velocity=mix(velocity,clamp(amount/elapsed,-.68,.68),.48);
     rollVelocity=mix(rollVelocity,clamp(deflect/elapsed,-1.6,1.6),.48);
+    handTurn=true;
     if(paused)needPaint=true;
     wake();
   });
@@ -841,13 +874,18 @@
       grabbed=false;previous=performance.now();
       return;
     }
-    if(performance.now()-previous>90)velocity=rollVelocity=0;
+    const now=performance.now();
+    if(now-previous>90)velocity=rollVelocity=0;
     if(press&&!grabbed&&!wasPinch&&!press.fired&&e.type==='pointerup'){
       burst(e.clientX,e.clientY-shell.getBoundingClientRect().top,29,1.35);
       if(!paused){rollVelocity=.26;velocity=-.084}
       trigger('orbit-note',idx+1);
     }
     releaseCharge();press=null;dragging=false;
+    if(paused||e.type!=='pointerup'||!grabbed){
+      handTurn=false;
+      reportMotion(now);
+    }
     shell.classList.remove('is-dragging');
     if(e.pointerType==='touch')mx=my=0;
     settleResolution();
@@ -931,17 +969,26 @@
       hovered=i;hTarget=1;
       const icon=a.querySelector('svg').getBoundingClientRect();
       burst(icon.x+icon.width*.5,icon.y+scrollY+icon.height*.5,9,.42);
-      trigger('orbit-note',i);
+      trigger('orbit-hover',i);
     }
-    function dim(){hovered=-1;hTarget=0}
+    function dim(){
+      if(hovered!==i)return;
+      hovered=-1;hTarget=0;
+      trigger('orbit-hover',-1);
+    }
     a.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')light()});
     a.addEventListener('pointerleave',dim);
     a.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))light()});
-    a.addEventListener('focusout',dim);
+    a.addEventListener('focusout',e=>{if(!a.contains(e.relatedTarget))dim()});
   });
   function cancel(){
     releaseCharge();press=null;keyHold=false;
     dragging=false;fingers.clear();mx=my=0;
+    handTurn=false;reportMotion(performance.now());
+    if(hovered!==-1){
+      hovered=-1;hTarget=0;
+      trigger('orbit-hover',-1);
+    }
     shell.classList.remove('is-dragging');
   }
   window.addEventListener('blur',cancel);
@@ -955,6 +1002,7 @@
     $('pause').title=paused?'Resume motion':'Pause motion';
     shell.classList.toggle('paused',paused);
     if(paused){
+      trigger('orbit-cancel');
       cancel();clearStarlight();
       rockets.length=particles.length=lines.length=0;
       velocity=rollVelocity=0;

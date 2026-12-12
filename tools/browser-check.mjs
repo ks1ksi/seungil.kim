@@ -29,6 +29,45 @@ async function world(page,name,surface='#planet.live'){
   assert.equal(await selected.getAttribute('data-world'),name);
 }
 
+// Keep the native graph and sample clock, but silence its real output.
+function installAudioProbe(){
+  const Native=window.AudioContext||window.webkitAudioContext;
+  const probe=window.audioProbe={count:0};
+  window.AudioContext=window.webkitAudioContext=class extends Native{
+    constructor(...args){
+      super(...args);
+      const muted=this.createGain(),split=this.createChannelSplitter(2);
+      muted.gain.value=0;
+      muted.connect(this.destination);
+      const left=this.createAnalyser(),right=this.createAnalyser();
+      split.connect(left,0);split.connect(right,1);
+      left.connect(muted);right.connect(muted);
+      Object.defineProperty(this,'destination',{value:split});
+      const l=new Float32Array(left.fftSize),r=new Float32Array(right.fftSize);
+      probe.count++;
+      probe.context=this;
+      probe.stereo=()=>{
+        left.getFloatTimeDomainData(l);right.getFloatTimeDomainData(r);
+        return this.state==='running'&&l.some((v,i)=>Math.abs(v-r[i])>.0001);
+      };
+    }
+  };
+}
+
+async function soundOn(page,first=true){
+  if(first)assert.equal(await page.evaluate(()=>audioProbe.count),0,'Audio started without consent');
+  await page.locator('#sound[aria-pressed="false"]').click();
+  await page.locator('#sound[aria-pressed="true"]').waitFor();
+  await page.waitForFunction(()=>audioProbe.stereo());
+}
+
+async function soundOff(page){
+  await page.locator('#sound[aria-pressed="true"]').click();
+  await page.locator('#sound[aria-pressed="false"]').waitFor();
+  await page.waitForFunction(()=>audioProbe.context.state==='suspended');
+  assert.equal(await page.evaluate(()=>audioProbe.count),1,'Extra audio context created');
+}
+
 async function controls(page){
   // At exactly 4:5 the portrait mask must still win over the desktop rule.
   async function mask(width){
@@ -64,8 +103,10 @@ async function controls(page){
 }
 
 async function online(page,home){
+  await page.addInitScript(installAudioProbe);
   await page.goto(home);
   await world(page,'caelum');
+  await soundOn(page);
   assert.equal(await page.locator('.entry a:visible').count(),6);
   await page.mouse.move(195,180);
   await page.mouse.down();
@@ -73,8 +114,13 @@ async function online(page,home){
   await page.locator('#shell.is-dragging').waitFor();
   await page.mouse.up();
   await page.locator('#shell.is-dragging').waitFor({state:'detached'});
+  await page.locator('#shell').evaluate(shell=>{
+    shell.addEventListener('orbit-jump',e=>audioProbe.jump=e.detail,{once:true});
+  });
   await page.locator('#warp').click({delay:500});
   await world(page,'ember');
+  const jump=await page.evaluate(()=>audioProbe.jump);
+  assert(jump.warp&&Math.abs(jump.crossing-1.44*.43)<.001,'Warp cue must carry the scene crossing time');
   await page.locator('#gesture').focus();
   for(const key of ['1','4','3'])await page.keyboard.press(key);
   await world(page,'pelagos');
@@ -90,6 +136,19 @@ async function online(page,home){
   }else console.warn('WEBGL_lose_context unavailable, skipping forced context loss');
   await loss.dispose();
   await controls(page);
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{value:true,configurable:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForFunction(()=>audioProbe.context.state==='suspended');
+  await page.evaluate(()=>{
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForFunction(()=>audioProbe.stereo());
+  await soundOff(page);
+  await soundOn(page,false);
+  await soundOff(page);
 
   // The failed atlas must leave a usable poster. Re-selecting it retries the load.
   const atlas='**/assets/hd/caelum.webp';
@@ -115,24 +174,36 @@ async function offline(page,file){
   await world(page,'caelum','canvas.software');
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.locator('#shell.paused').waitFor();
+  await soundOn(page);
+  // Interrupt the opening chord and multiple fades in the same task.
+  await page.locator('.picker button').evaluateAll(buttons=>{
+    for(const i of [1,2,0,3])buttons[i].click();
+  });
+  await world(page,'vesper','canvas.software');
   for(const name of ['ember','caelum']){
     await page.locator('.picker [data-world="'+name+'"]').click();
     await world(page,name,'canvas.software');
   }
+  await page.waitForFunction(()=>audioProbe.stereo());
+  await soundOff(page);
 }
 
-async function saveData(browser,home){
+async function limitedDevice(browser,home){
   const page=await browser.newPage({viewport:{width:390,height:844}});
   try{
     const paths=[];
     page.on('request',req=>paths.push(new URL(req.url()).pathname));
     await page.addInitScript(()=>{
       Object.defineProperty(navigator,'connection',{value:{saveData:true}});
+      window.AudioContext=window.webkitAudioContext=undefined;
     });
     await page.goto(home);
     await page.waitForLoadState('networkidle');
     assert(paths.includes('/assets/sky-lite.webp'));
     assert(!paths.includes('/planet.frag'));
+    await page.locator('#sound').click();
+    await page.locator('#notice.show').waitFor();
+    assert.equal(await page.locator('#sound').getAttribute('aria-pressed'),'false');
     await page.locator('.picker [data-world="ember"]').click();
     await world(page,'ember');
     assert.deepEqual(paths.filter(p=>/^\/assets\/hd\/(caelum|ember|pelagos|vesper)\.webp$/.test(p)),
@@ -170,7 +241,7 @@ try{
       });
       await offline(page,pathToFileURL(file).href);
       assert.deepEqual(errors,[]);
-      await saveData(browser,home);
+      await limitedDevice(browser,home);
     }finally{await browser.close()}
   }
   console.log('Browser checks passed.');

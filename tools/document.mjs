@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 const read=path=>readFileSync(path,'utf8');
 const uri=(path,mime)=>'data:'+mime+';base64,'+readFileSync(path).toString('base64');
-const scripts=['scene.js','interface.js'];
+export const scripts=['scene.js','interface.js','sound.js'];
 const mime={webp:'image/webp',svg:'image/svg+xml',woff:'font/woff'};
 function inline(path){
   const type=mime[path.split('.').at(-1)];

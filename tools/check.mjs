@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync, statSync} from 'node:fs';
 import {Script} from 'node:vm';
-import {render} from './document.mjs';
+import {render,scripts} from './document.mjs';
 const text=n=>readFileSync('dist/'+n,'utf8');
 const html=text('index.html');
 assert(html===render(),'Generated dist/index.html is out of date. Run node tools/page.mjs');
@@ -29,7 +29,11 @@ const offline=render(true);
 const embeddedIds=Array.from(offline.matchAll(/<script [^>]*id="([^"]+)"/g),m=>m[1]);
 assert(embeddedIds.includes('orbit-shader')&&embeddedIds.includes('orbit-worker'));
 assert(!/<script [^>]*src=/.test(offline));
-for(const js of ['interface.js','scene.js','software.js']){
+for(const js of scripts){
+  assert(html.includes('<script defer src="'+js+'"></script>'));
+  assert(embeddedIds.includes('app-'+js));
+}
+for(const js of [...scripts,'software.js']){
   new Script(text(js),{filename:js});
   for(const ref of text(js).matchAll(/\$\('([^']+)'\)/g))assert(ids.includes(ref[1])||embeddedIds.includes(ref[1]),ref[1]);
 }
@@ -64,7 +68,7 @@ assert(style.includes('url(data:image/webp;base64,'));
 
 for(const f of ['assets/orbit.jpg','assets/rings.webp','planet.frag'])file(f);
 console.log('Scripts, IDs, link targets, previews and original texture resolutions OK.');
-const common=['index.html','scene.js','interface.js','mark.svg','favicon.svg','assets/hd/satellite.webp',
+const common=['index.html',...scripts,'mark.svg','favicon.svg','assets/hd/satellite.webp',
   ...['DMMono_400Regular','DMSans_400Regular','DMSans_700Bold'].map(s=>'fonts/'+s+'.woff'),
   ...Object.keys(worlds).map(s=>'assets/hd/'+s+'-thumb.webp')];
 const maps=['assets/rings.webp','assets/hd/caelum.webp'];

@@ -22,7 +22,8 @@ python3 -m http.server 8080 --directory dist
 | 반응형 레이아웃, 타이포그래피, 별빛 | `source/style.css` |
 | 회전, 확대, 전환, 렌더링, 키보드 조작 | `dist/scene.js` |
 | GPU 셰이더, 소프트웨어 렌더러 | `dist/planet.frag`, `dist/software.js` |
-| 시계, 이메일 복사, 사운드 | `dist/interface.js` |
+| 시계, 이메일 복사, 알림 | `dist/interface.js` |
+| 행성별 배경음, 효과음, 오디오 재생 상태 | `dist/sound.js` |
 | 로고, 파비콘, 공유 카드 | `dist/mark.svg`, `dist/favicon.svg`, `tools/card.mjs` |
 | 원본 행성 및 우주 이미지, 초기 미리보기 | `dist/assets/`, `source/preview/` |
 
@@ -43,13 +44,21 @@ node tools/standalone.mjs
 - 몰입 보기에서는 일시 정지, 확대, 축소, 초기화 버튼을 쓸 수 있습니다. OS에서 동작 줄이기를 설정하면 정지 상태로 시작합니다.
 - WebGL을 사용할 수 없으면 워커가 행성을 그립니다. 워커도 지원하지 않으면 정지 이미지를 표시합니다.
 
-브라우저 검사는 선택 사항입니다. Chromium과 WebKit에서 화면 크기별 조작, 빠른 행성 전환, GPU 복구, 로딩 실패와 재시도, 데이터 절약 및 오프라인 실행을 확인합니다.
+브라우저 검사는 선택 사항입니다. Chromium과 WebKit에서 화면 크기별 조작, 빠른 행성 전환, GPU 복구, 로딩 실패와 재시도, 데이터 절약 및 오프라인 실행을 확인합니다. 사운드 검사는 실제 출력 기기로 가는 신호를 음소거하고 스테레오 신호와 탭 전환 시 재생 상태를 확인합니다.
 
 ```sh
 npm install --no-save --package-lock=false playwright-core
 npx playwright-core install chromium webkit
 node tools/browser-check.mjs
 ```
+
+## 사운드
+
+소리는 방문자가 Sound를 누른 뒤 Web Audio로 합성합니다. 외부 음원 파일은 필요 없습니다. 탭을 숨기거나 사운드를 끄면 예약된 효과음과 잔향을 정리하고 오디오 처리를 중지합니다.
+
+- `dist/sound.js`의 `worlds`에서 기본 주파수, 화음, 도착음, 링크 음계를 조정합니다. `partials`의 각 항목은 주파수 배율, 1/1000 단위 진폭, 좌우 위치 순서입니다.
+- 행성이 바뀌면 두 화음을 0.8초간 교차시킵니다. `dist/scene.js`가 `orbit-jump`로 화면 교체와 전환 종료까지 남은 시간을 초 단위로 보냅니다. 워프 중 목적지가 바뀌어도 같은 시간 기준을 씁니다.
+- 링크 위에 포인터나 키보드 초점이 120ms 머물면 짧은 음을 냅니다. 행성을 돌리면 회전 속도에 따라 바람 소리가 변하고, 확대하거나 몰입 보기에 들어가면 저음과 공간감이 커집니다.
 
 ## 이미지 재생성
 
