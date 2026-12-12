@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # The renderer generates covers, thumbnails and previews directly at target size.
 set -euo pipefail
-SRC=${1:?Pass the material output directory}
-STILLS=${2:-$SRC}
-DEST=dist/assets/hd
-mkdir -p "$DEST" source/preview
-cwebp -quiet -resize 400 250 -q 63 "$SRC/deep-sky.webp" -o source/preview/sky.webp
-cp "$SRC/rings.webp" dist/assets/
-cp "$SRC/deep-sky.webp" "$STILLS/satellite.webp" "$DEST/"
+src=${1:?Pass the material output directory}
+stills=${2:-$src}
+mkdir -p dist/assets/{hd,small,detail} source/preview
+cp "$src/rings.webp" dist/assets/
+cp "$src/deep-sky.webp" "$stills/satellite.webp" dist/assets/hd/
 for p in caelum ember pelagos vesper; do
-  cp "$SRC/$p.webp" "$STILLS/$p-cover.webp" "$STILLS/$p-thumb.webp" "$DEST/"
-  cp "$STILLS/$p-preview.webp" "source/preview/$p.webp"
+  cp "$src/$p.webp" "$stills/$p-cover.webp" "$stills/$p-thumb.webp" dist/assets/hd/
+  cp "$src/$p-small.webp" "dist/assets/small/$p.webp"
+  cp "$src/$p-detail.webp" "dist/assets/detail/$p.webp"
+  cp "$stills/$p-preview.webp" "source/preview/$p.webp"
 done
+bash tools/sky.sh "$src/sky-source.webp"

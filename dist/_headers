@@ -1,18 +1,21 @@
 /
   Cache-Control: public, max-age=0, must-revalidate
 
-/*.js
+/index.html
   Cache-Control: public, max-age=0, must-revalidate
+
+/*.js
+  Cache-Control: public, max-age=604800, immutable
 
 /*.svg
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: public, max-age=604800, immutable
 
 /assets/*
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: public, max-age=604800, immutable
 
 /fonts/*
-  Cache-Control: public, max-age=604800
+  Cache-Control: public, max-age=604800, immutable
 
 /planet.frag
   Content-Type: text/plain; charset=utf-8
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: public, max-age=604800, immutable

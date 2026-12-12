@@ -1,4 +1,8 @@
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
+#else
+precision mediump float;
+#endif
 uniform sampler2D uSurface;
 uniform sampler2D uRings;
 uniform vec2 uResolution;
@@ -15,11 +19,25 @@ const float PI = 3.14159265359;
 const float INNER=1.09, OUTER=2.45;
 float sat(float a) {return clamp(a,0.0,1.0);}
 float pow2(float a){return a*a;}
+// sqrt(x * sqrt(x)) evaluates x^.75 without a general logarithm.
+float diffuse(float x){ return sqrt(x*sqrt(x)); }
 float bell(float a){return exp(-a*a);}
 float hash(vec2 p) {
     vec3 f=fract(p.xyx*vec3(.1031,.11369,.13787));
     f+=dot(f,f.yzx+19.19);
     return fract((f.x+f.y)*f.z);
+}
+// Integrate a straight limb over a square pixel. Its projection along
+// the normal is trapezoidal, triangular at 45 degrees. No MSAA needed.
+float coverage(vec2 normal,float distancePx){
+    float t=abs(distancePx);
+    if(t>.708)return step(0.,distancePx);
+    vec2 n=abs(normal);
+    float a=max(n.x,n.y), b=min(n.x,n.y);
+    float tail=max(0.,.5*(a+b)-t);
+    float outer=tail*tail/max(.00001,2.*a*b);
+    float fraction=t<.5*(a-b)?.5-t/a:outer;
+    return distancePx>0.?1.-fraction:fraction;
 }
 vec3 belt(float r){
     if(uWorld==3)r=1.82+(r-1.82)*1.20;
@@ -29,7 +47,8 @@ vec3 belt(float r){
 }
 void main(){
     vec2 p=(gl_FragCoord.xy-uCenter)/uRadius;
-    float d=length(p);
+    float d2=dot(p,p);
+    float d=sqrt(d2);
     float edge=1.0/uRadius;
     float co=cos(uRoll),si=sin(uRoll);
     vec2 pp=vec2(p.x*co+p.y*si,p.y*co-p.x*si);
@@ -57,22 +76,28 @@ void main(){
         atmosphere=vec3(.58,.29,.94);airWhite=vec3(1.,.86,.94);tint=vec3(.91,.62,1.);
     }
     float fall=dot(p/max(.0001,d),dir);
-    float facing=pow(sat(.47+.53*fall),2.7);
+    float facing=sat(.47+.53*fall);
+    facing*=facing*(.30+.70*facing);
     float fringe=1.-smoothstep(1.13,1.53,d);
-    float disk=smoothstep(-edge*.7,edge*.7,1.-d);
+    float distancePx=(1.-d)*uRadius;
+    float disk=coverage(p,distancePx);
     float aura=0.;
-    // Opaque surfaces hide the sky. Skip the five halo exponentials there.
+    // Opaque surfaces hide the sky. Skip the outer halo there.
     if(disk<1.&&fringe>0.&&!isMoon){
         float outside=max(0.,d-1.);
-        aura=(.43*exp(-95.*outside)+.34*exp(-15.*outside)+.22*exp(-4.*outside)+.10*exp(-2.2*outside))*facing;
-        aura=(aura*1.01+.014*exp(-13.*outside))*fringe;
+        float wide=exp(-2.*outside), close=exp(-15.*outside);
+        aura=(.43*exp(-95.*outside)+.34*close+.22*wide*wide+.097*wide)*facing;
+        aura=(aura*1.01+.014*close*(1.+2.*outside))*fringe;
     }
     vec4 col=vec4(atmosphere*aura,aura*.65);
     // Keep each 2x2 derivative group intact at the antialiased edge. The
     // surface and the far ring both need neighboring UVs for mip selection.
     float guard=2.2*edge;
     if(d<1.+guard){
-        float z=sqrt(max(0.,1.-d*d));
+        float z=sqrt(max(0.,1.-d2));
+        // A partially covered pixel sees some surface even when its centre
+        // is outside. Integrate the square-root depth across that fraction.
+        if(distancePx<.5)z=.666667*sqrt(2.*edge*max(0.,distancePx+.5));
         vec3 n=vec3(p,z);
         float latitude=asin(clamp(dot(n,axis),-.99999,.99999));
         float longitude=atan(pp.x,z*c-pp.y*s);
@@ -125,30 +150,42 @@ void main(){
             rock+=vec3(.022,.04,.071)*(.5+lum)+vec3(.25,.41,.62)*rim4*.5;
             col=mix(vec4(0.),vec4(rock,1.),disk);
         }else{
-            float nt=pow(max(0.,ndl),.72);
+            float nt=diffuse(max(0.,ndl))*(1.048-.048*max(0.,ndl));
             vec3 sunLit=surf*((uWorld==2?.90:1.01)*nt+.084*sha)*sh;
             float back=sat(-fall);
             float bounce=back*back*back*smoothstep(.0,.38,d);
-            float ambient=.051+.052*bounce+.016*sha;
-            vec3 night=(surf*.76+.24*tint)*ambient;
-            night+=vec3(.005,.010,.020);
-            float atmosphereDepth=pow(sat(1.-z),2.6);
-            float airLight=pow(sat(ndl+.12),.76);
-            vec3 haze=atmosphere*(.23*pow(sat(1.-z),1.1)*airLight+.044*sha)*sh;
+            float ambient=.054+.067*bounce+.016*sha;
+            vec3 night=(surf*.8+.2*tint)*ambient+vec3(.004,.009,.019);
+            // Soft light from the rings falls off away from the equator.
+            if(hasRings){
+                float equator=1.-abs(dot(n,axis));
+                vec3 reflected=uWorld==3?vec3(1.,.54,.37):vec3(.28,.61,1.);
+                night+=reflected*(.044+.038*lum)*pow2(equator)*(1.-sha);
+            }
+            float rim=1.-z;
+            float atmosphereDepth=rim*rim*sqrt(rim)*(.84+.16*rim);
+            float airLight=diffuse(sat(ndl+.12));
+            vec3 haze=atmosphere*(.23*rim*(.835+.165*rim)*airLight+.044*sha)*sh;
             vec3 ground=sunLit+night+haze;
             ground=mix(ground,airWhite,sat(atmosphereDepth*(.85*airLight+.09*sha)));
+            // Preserve the silhouette on the night side without lifting
+            // black levels across the whole planet.
+            ground+=atmosphere*(.046+.11*bounce)*rim*rim*(1.-sha);
             ground+=tint*(.035+.18*bounce)*rim4;
             if(uWorld==2){
                 float water=smoothstep(.03,.18,surf.g-surf.r)*smoothstep(-.12,.06,surf.b-surf.g);
                 float glint=pow(max(.0,dot(n,normalize(sun+vec3(0.,0.,1.)))),39.);
-                ground+=airWhite*glint*.41*water;
+                float shelf=water*smoothstep(.24,.58,surf.g);
+                ground+=vec3(.024,.23,.29)*shelf*(.15+.13*sha);
+                ground+=airWhite*glint*(.39+.18*glint)*water;
             }
             if(uWorld==1){
                 // Dark basalt, red peripheral heat and sparse hotter cores.
                 float heat=sat((.36-surf.r)*6.2);
                 float core=smoothstep(.72,1.,heat);
                 ground*=vec3(.94,.89,.88);
-                ground+=vec3(.64,.078,.012)*heat*heat+vec3(.44,.42,.086)*core;
+                float pulse=.94+.06*sin(uClock*.84+uv.x*(8.*PI)+uv.y*21.);
+                ground+=vec3(.68,.085,.013)*heat*heat+vec3(.45,.49,.115)*core*pulse;
             }
             vec3 high=max(ground-.72,vec3(0.));
             ground=min(ground,vec3(.72))+.28*high/(.28+high);
@@ -162,18 +199,20 @@ void main(){
         vec3 material=belt(rr);
         vec3 pos=vec3(p,depth);
         float ray=max(0.,-dot(pos,sun));
-        float shadow=length(pos+ray*sun);
-        float penumbra=smoothstep(.91,1.06,shadow);
+        float shadow2=max(0.,rr*rr-ray*ray);
+        float penumbra=smoothstep(.91*.91,1.06*1.06,shadow2);
         float dust=0.;
         if(uRadius>120.){
-            float phase=atan(pp.y/s,pp.x)*550.+uClock*.75/pow(rr,1.5);
+            float phase=atan(pp.y/s,pp.x)*550.+uClock*.75/(rr*sqrt(rr));
             dust=(hash(floor(vec2(rr*500.,phase)))-.5)*smoothstep(120.,420.,uRadius);
         }
         float side=sat(dot(p,dir)/rr*.6+.5);
         vec3 hue=mix(vec3(.40,.53,.74),vec3(.85,.90,1.),material.b);
         if(uWorld==3)hue=mix(vec3(.67,.43,.53),vec3(1.,.84,.62),material.b);
-        float lum=(.28+.57*material.g+.052*dust)*(.23+.91*penumbra)*(.55+.58*side);
-        vec3 dustCol=hue*lum+tint*(.028+.007*dust+side*.039);
+        float lum=(.27+.60*material.g+.05*dust)*(.20+.94*penumbra)*(.53+.60*side);
+        // Icy grains forward-scatter at the sunward ansa. Keep gaps dark.
+        float sheen=pow2(pow2(side))*material.g*penumbra;
+        vec3 dustCol=hue*lum+tint*(.025+.007*dust+side*.034)+airWhite*.126*sheen;
         float opacity=sat(pow(material.r,.92)*(.80+.17*penumbra));
         // The far ring is behind the disc. Blend only the exposed fraction
         // across the limb instead of popping it in at half-pixel coverage.
@@ -183,16 +222,26 @@ void main(){
     }
     if(!isMoon&&fringe>0.){
         float radius=length(p-dir*.999);
-        float light=1.08*exp(-radius*16.)+.46*exp(-radius*5.6)+.075*exp(-radius*1.99);
-        vec3 flare=airWhite*(1.7*exp(-radius*59.))+(atmosphere*.88+airWhite*.30)*light;
-        float hor=bell((p.y-dir.y)*698.)*exp(-abs(p.x-dir.x)*7.);
-        flare+=tint*(hor*.36+bell((p.y-dir.y)*132.)*.22*exp(-abs(p.x-dir.x)*6.));
+        // The flare has concentric falloffs. Share one exponential between
+        // them and integrate the thin diffraction spike over a pixel.
+        float a=exp(-2.*radius), a2=a*a, a8=pow2(a2*a2);
+        float light=1.08*a8+.46*a2*a*(1.+.43*radius)+.075*a;
+        vec3 flare=airWhite*(1.7*pow2(a8*a8)*(1.+5.*radius))+(atmosphere*.88+airWhite*.30)*light;
+        float hor=0.;
+        float dy=abs(p.y-dir.y);
+        if(dy<.028){
+            float dx=abs(p.x-dir.x);
+            float span=inversesqrt(1.+.166667*pow2(edge*698.));
+            hor=span*bell(dy*698.*span)*exp(-dx*7.);
+            flare+=tint*(hor*.36+bell(dy*132.)*.22*exp(-dx*6.));
+        }
         float glow=(uWorld==2?.57:.79)*fringe;
         col.rgb+=flare*glow;
         col.a=sat(col.a+(.9*light+hor*.32)*glow);
     }
     // Premultiplied output preserves the fine atmosphere over the star field.
-    col.rgb+=((hash(gl_FragCoord.xy)-.5)*.012)*min(col.a*68.,1.);
+    float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    col.rgb+=((noise-.5)*.008)*min(col.a*68.,1.);
     col.a=max(col.a,max(col.r,max(col.g,col.b)));
     gl_FragColor=clamp(col,0.,1.);
 }

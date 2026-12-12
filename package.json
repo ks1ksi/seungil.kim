@@ -1,0 +1,24 @@
+{
+  "name": "seungil-kim",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/page.mjs",
+    "standalone": "node tools/standalone.mjs",
+    "test": "node tools/check.mjs && node --test test/*.test.mjs",
+    "test:browser": "node tools/browser-check.mjs",
+    "bench": "node tools/bench.mjs",
+    "test:layout": "node tools/layout-check.mjs",
+    "test:all": "npm test && npm run test:browser && npm run test:audio && npm run test:edges && npm run test:layout",
+    "test:audio": "node tools/audio-check.mjs",
+    "test:edges": "node tools/edge-check.mjs",
+    "verify:live": "node tools/verify.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.0"
+  }
+}
