@@ -12,6 +12,7 @@ uniform int uWorld;
 uniform float uClock;
 
 const float PI = 3.14159265359;
+const float INNER=1.09, OUTER=2.45;
 float sat(float a) {return clamp(a,0.0,1.0);}
 float pow2(float a){return a*a;}
 float bell(float a){return exp(-a*a);}
@@ -23,7 +24,7 @@ float hash(vec2 p) {
 vec3 belt(float r){
     if(uWorld==3)r=1.82+(r-1.82)*1.20;
     vec3 material=texture2D(uRings,vec2(clamp((r-1.)*.625,.0,1.),.5)).rgb;
-    material.r*=smoothstep(1.09,1.18,r)*(1.-smoothstep(2.26,2.45,r));
+    material.r*=smoothstep(INNER,1.18,r)*(1.-smoothstep(2.26,OUTER,r));
     return material;
 }
 void main(){
@@ -34,12 +35,14 @@ void main(){
     vec2 pp=vec2(p.x*co+p.y*si,p.y*co-p.x*si);
     float c=cos(uIncline),s=sin(uIncline);
     vec3 axis=vec3(-si*c,co*c,s);
-    float depth=-pp.y*c/s;
-    float rr=length(vec2(pp.x,pp.y/s));
     bool hasRings=(uWorld==0||uWorld==3);
     bool isMoon=(uWorld==4);
-    bool inBelt=hasRings&&rr>=1.07&&rr<2.47;
-    if(!inBelt&&d>1.54){gl_FragColor=vec4(0.);return;}
+    float rr=hasRings?length(vec2(pp.x,pp.y/s)):0.;
+    // At grazing angles one screen pixel spans up to edge/s in ring space.
+    // Leave a derivative quad around each band edge to stabilize mip selection.
+    float margin=clamp(1.5*edge/s,.02,.4);
+    bool inBelt=rr>=INNER-margin&&rr<OUTER+margin;
+    if(!inBelt&&d>=1.53){gl_FragColor=vec4(0.);return;}
     vec2 dir=vec2(-cos(uSun),sin(uSun));
     float sunZ=uWorld==2?.04:(isMoon?-.34:-.15);
     vec3 sun=normalize(vec3(dir,sunZ));
@@ -55,14 +58,21 @@ void main(){
     }
     float fall=dot(p/max(.0001,d),dir);
     float facing=pow(sat(.47+.53*fall),2.7);
-    float outside=max(0.,d-1.);
-    float aura=(.43*exp(-95.*outside)+.34*exp(-15.*outside)+.22*exp(-4.*outside)+.10*exp(-2.2*outside))*facing;
     float fringe=1.-smoothstep(1.13,1.53,d);
-    aura=(aura*1.01+.014*exp(-13.*outside))*fringe;
-    vec4 col=isMoon?vec4(0.):vec4(atmosphere*aura,aura*.65);
     float disk=smoothstep(-edge*.7,edge*.7,1.-d);
-    float z=sqrt(max(0.,1.-d*d));
-    if(disk>0.){
+    float aura=0.;
+    // Opaque surfaces hide the sky. Skip the five halo exponentials there.
+    if(disk<1.&&fringe>0.&&!isMoon){
+        float outside=max(0.,d-1.);
+        aura=(.43*exp(-95.*outside)+.34*exp(-15.*outside)+.22*exp(-4.*outside)+.10*exp(-2.2*outside))*facing;
+        aura=(aura*1.01+.014*exp(-13.*outside))*fringe;
+    }
+    vec4 col=vec4(atmosphere*aura,aura*.65);
+    // Keep each 2x2 derivative group intact at the antialiased edge. The
+    // surface and the far ring both need neighboring UVs for mip selection.
+    float guard=2.2*edge;
+    if(d<1.+guard){
+        float z=sqrt(max(0.,1.-d*d));
         vec3 n=vec3(p,z);
         float latitude=asin(clamp(dot(n,axis),-.99999,.99999));
         float longitude=atan(pp.x,z*c-pp.y*s);
@@ -105,18 +115,20 @@ void main(){
             vec3 occluder=belt(hitR);
             sh=1.-.68*occluder.r*smoothstep(0.,.05,ray)*smoothstep(.025,.20,abs(slope));
         }
+        float rim4=pow2(pow2(1.-z));
         if(isMoon){
             float b1=texture2D(uSurface,uv+vec2(.002,0.)).r;
             float b2=texture2D(uSurface,uv+vec2(0.,.003)).r;
             float bump=(b1+b2-2.*surf.r)*1.75;
             float brightness=pow(incidence,.58)*(.32+.77*lum);
             vec3 rock=vec3(.90,.90,.89)*(max(.0,brightness+bump*sha*.92));
-            rock+=vec3(.022,.04,.071)*(.5+lum)+vec3(.25,.41,.62)*pow(1.-z,4.)*.5;
+            rock+=vec3(.022,.04,.071)*(.5+lum)+vec3(.25,.41,.62)*rim4*.5;
             col=mix(vec4(0.),vec4(rock,1.),disk);
         }else{
             float nt=pow(max(0.,ndl),.72);
             vec3 sunLit=surf*((uWorld==2?.90:1.01)*nt+.084*sha)*sh;
-            float bounce=pow(sat(-fall),3.)*smoothstep(.0,.38,d);
+            float back=sat(-fall);
+            float bounce=back*back*back*smoothstep(.0,.38,d);
             float ambient=.051+.052*bounce+.016*sha;
             vec3 night=(surf*.76+.24*tint)*ambient;
             night+=vec3(.005,.010,.020);
@@ -125,7 +137,7 @@ void main(){
             vec3 haze=atmosphere*(.23*pow(sat(1.-z),1.1)*airLight+.044*sha)*sh;
             vec3 ground=sunLit+night+haze;
             ground=mix(ground,airWhite,sat(atmosphereDepth*(.85*airLight+.09*sha)));
-            ground+=tint*(.035+.18*bounce)*pow(1.-z,4.);
+            ground+=tint*(.035+.18*bounce)*rim4;
             if(uWorld==2){
                 float water=smoothstep(.03,.18,surf.g-surf.r)*smoothstep(-.12,.06,surf.b-surf.g);
                 float glint=pow(max(.0,dot(n,normalize(sun+vec3(0.,0.,1.)))),39.);
@@ -140,27 +152,36 @@ void main(){
             }
             vec3 high=max(ground-.72,vec3(0.));
             ground=min(ground,vec3(.72))+.28*high/(.28+high);
-            ground+=airWhite*pow(1.-z,12.)*(.105+facing*.68);
+            ground+=airWhite*(rim4*rim4*rim4)*(.105+facing*.68);
             col=mix(col,vec4(ground,1.),disk);
         }
     }
-    if(inBelt&&(depth>z||disk<.5)){
+    // The belt lies outside the sphere. Its near side always passes in front.
+    if(inBelt&&(pp.y<0.||d>1.-guard)){
+        float depth=-pp.y*c/s;
         vec3 material=belt(rr);
         vec3 pos=vec3(p,depth);
         float ray=max(0.,-dot(pos,sun));
         float shadow=length(pos+ray*sun);
         float penumbra=smoothstep(.91,1.06,shadow);
-        float dust=hash(floor(vec2(rr*500.,atan(pp.y/s,pp.x)*550.+uClock*.75/pow(rr,1.5))));
-        dust=(dust-.5)*smoothstep(120.,420.,uRadius);
+        float dust=0.;
+        if(uRadius>120.){
+            float phase=atan(pp.y/s,pp.x)*550.+uClock*.75/pow(rr,1.5);
+            dust=(hash(floor(vec2(rr*500.,phase)))-.5)*smoothstep(120.,420.,uRadius);
+        }
         float side=sat(dot(p,dir)/rr*.6+.5);
         vec3 hue=mix(vec3(.40,.53,.74),vec3(.85,.90,1.),material.b);
         if(uWorld==3)hue=mix(vec3(.67,.43,.53),vec3(1.,.84,.62),material.b);
         float lum=(.28+.57*material.g+.052*dust)*(.23+.91*penumbra)*(.55+.58*side);
         vec3 dustCol=hue*lum+tint*(.028+.007*dust+side*.039);
         float opacity=sat(pow(material.r,.92)*(.80+.17*penumbra));
-        col=vec4(mix(col.rgb,dustCol,opacity),col.a+(1.-col.a)*opacity);
+        // The far ring is behind the disc. Blend only the exposed fraction
+        // across the limb instead of popping it in at half-pixel coverage.
+        if(pp.y<0.)col.rgb=mix(col.rgb,dustCol,opacity);
+        else col.rgb+=(dustCol-atmosphere*aura)*opacity*(1.-disk);
+        col.a+=(1.-col.a)*opacity;
     }
-    if(!isMoon){
+    if(!isMoon&&fringe>0.){
         float radius=length(p-dir*.999);
         float light=1.08*exp(-radius*16.)+.46*exp(-radius*5.6)+.075*exp(-radius*1.99);
         vec3 flare=airWhite*(1.7*exp(-radius*59.))+(atmosphere*.88+airWhite*.30)*light;

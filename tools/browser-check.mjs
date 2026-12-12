@@ -100,6 +100,22 @@ async function controls(page){
   assert(await page.locator('#planetName').isHidden(),'Landscape label overlaps planet');
   await page.keyboard.press('Escape');
   await page.locator('#shell.immersive').waitFor({state:'detached'});
+
+  // Escape during a Space hold used to leave a stale press that blocked Warp.
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('#gesture').focus();
+  await page.keyboard.down('Space');
+  await page.keyboard.press('Escape');
+  await page.keyboard.up('Space');
+  const button=page.locator('#warp');
+  const rect=await button.boundingBox();
+  await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);
+  await page.mouse.down();
+  await page.mouse.move(4,4);
+  await page.mouse.up();
+  assert.equal(await page.locator('html').getAttribute('data-world'),'vesper','Off-button release triggered a warp');
+  await button.click();
+  await world(page,'caelum');
 }
 
 async function online(page,home){
@@ -211,6 +227,54 @@ async function limitedDevice(browser,home){
   }finally{await page.close()}
 }
 
+// Exercise scheduling independently of the host monitor and driver speed.
+// Count submissions on a simulated 120 Hz clock, not physical display FPS.
+async function framePacing(browser,home){
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  try{
+    await page.goto(home);
+    await world(page,'caelum');
+    await page.locator('#gesture').evaluate(el=>{
+      el.addEventListener('pointerdown',e=>el.dataset.id=e.pointerId,{once:true});
+    });
+    await page.mouse.move(195,180);
+    await page.mouse.down();
+    await page.mouse.move(210,180);
+    const counts=await page.evaluate(async()=>{
+      const target=document.getElementById('gesture');
+      const gl=document.getElementById('globe').getContext('webgl');
+      const native=requestAnimationFrame.bind(window);
+      let queue=[],draws=0;
+      window.requestAnimationFrame=fn=>queue.push(fn);
+      let now=await new Promise(resolve=>native(resolve));
+      gl.drawArrays=()=>draws++;
+      gl.clear=()=>{};
+      function frame(){
+        now+=1000/120;
+        const pending=queue;queue=[];
+        for(const fn of pending)fn(now);
+      }
+      for(let i=0;i<60;i++){
+        for(let j=0;j<2;j++){
+          const move=new PointerEvent('pointermove',{pointerId:Number(target.dataset.id),
+            buttons:1,clientX:210+i+j*.5,clientY:180});
+          Object.defineProperty(move,'timeStamp',{value:now+j*4});
+          target.dispatchEvent(move);
+        }
+        frame();
+      }
+      const active=draws;
+      // Hold the pointer stationary. It must no longer drive full-rate draws.
+      for(let i=0;i<120;i++)frame();
+      draws=0;
+      for(let i=0;i<120;i++)frame();
+      return {active,idle:draws};
+    });
+    assert.equal(counts.active,60,'One planet draw per active display frame');
+    assert(Math.abs(counts.idle-15)<=1,'Stationary press must return to the idle rate');
+  }finally{await page.close()}
+}
+
 const temp=await mkdtemp(join(tmpdir(),'orbit-check-'));
 try{
   const file=join(temp,'orbit.html');
@@ -242,6 +306,7 @@ try{
       await offline(page,pathToFileURL(file).href);
       assert.deepEqual(errors,[]);
       await limitedDevice(browser,home);
+      await framePacing(browser,home);
     }finally{await browser.close()}
   }
   console.log('Browser checks passed.');

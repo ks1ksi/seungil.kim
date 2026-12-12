@@ -21,6 +21,7 @@
   const pi=Math.PI, tau=pi*2;
   const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
   const mix=(a,b,k)=>a+(b-a)*k;
+  const approach=(a,b,k)=>Math.abs(a-b)<.0001?b:mix(a,b,k);
   const easing=(t)=>t*t*(3-2*t);
   const trigger=(type,detail)=>shell.dispatchEvent(new CustomEvent(type,{detail}));
   const images=new Map();
@@ -75,7 +76,7 @@
     images.set(url,record);
     return record.ready;
   }
-  function showPoster(i,fullImage=mode==='software'||(paused&&!reducedData)){
+  function showPoster(i,fullImage=mode==='software'||(paused&&!gpuReady&&!reducedData)){
     const generation=++revision;
     const path=cover(i), cached=images.get(path);
     const replacement=cached?.decoded?cached.image:seeds[i];
@@ -108,16 +109,17 @@
   let screenW=0,screenH=0,radius=0,visibleRadius=0,baseX=0,baseY=0,fitX=0,fitY=0;
   let idx=0, spin=0, velocity=0, pitch=0, roll=0, rollVelocity=0;
   let mx=0,my=0,px=0,py=0,time=0,zoom=1,zoomTarget=1,full=0,focused=false;
-  let dragging=false,ride=null,press=null,keyHold=false,needPaint=true,charging=0,hover=0,hTarget=0,hovered=-1;
+  let dragging=false,ride=null,press=null,needPaint=true,charging=0,hover=0,hTarget=0,hovered=-1;
   // Spin is in turns/second, roll is in radians/second.
-  const turning=(rate=.01)=>dragging||Math.abs(velocity)>rate||Math.abs(rollVelocity)>rate*tau;
+  const turning=now=>dragging ? grabbed&&now-previous<90 :
+    Math.abs(velocity)>.01||Math.abs(rollVelocity)>.01*tau;
   let renderScale=1, gpuReady=false, mode='initial';
-  let returned=null,worker=null,workerURL=null,swBusy=false,swLast=0,swLayer=null,swToken=0,swActive=false;
+  let returned=null,worker=null,workerURL=null,swBusy=false,swNext=0,swLayer=null,swContext=null,swToken=0,swActive=false;
   let softwareBitmaps=typeof createImageBitmap==='function'&&typeof OffscreenCanvas==='function';
   function detachSoftware(keepFrame=false){
     swToken++;
     if(!keepFrame)still.querySelector('.software')?.remove();
-    swLayer=null;swActive=false;swBusy=false;returned=null;
+    swLayer=swContext=null;swActive=false;swBusy=false;returned=null;swNext=0;
   }
   function releaseWorkerURL(){
     if(workerURL){URL.revokeObjectURL(workerURL);workerURL=null}
@@ -127,11 +129,13 @@
     worker?.terminate();worker=null;
     releaseWorkerURL();
   }
-  function extract(image){
+  function extract(image,limit=image.naturalWidth){
     const scratch=document.createElement('canvas');
-    scratch.width=image.naturalWidth;scratch.height=image.naturalHeight;
+    scratch.width=Math.min(limit,image.naturalWidth);
+    scratch.height=image.naturalHeight*scratch.width/image.naturalWidth;
     const ctx=scratch.getContext('2d',{willReadFrequently:true});
-    ctx.drawImage(image,0,0);
+    ctx.imageSmoothingQuality='medium';
+    ctx.drawImage(image,0,0,scratch.width,scratch.height);
     return ctx.getImageData(0,0,scratch.width,scratch.height);
   }
   function createWorker(){
@@ -153,11 +157,18 @@
       const maps=await Promise.all(urls.map(url=>load(url,'high')));
       if(id!==swToken)return;
       if(softwareBitmaps){
-        const assets=await Promise.all(maps.map(image=>createImageBitmap(image)));
-        if(id!==swToken){assets.forEach(image=>image.close());return}
-        worker.postMessage({...fields,assets,angle:spin},assets);
+        const assets=[];
+        try{
+          for(const map of maps){
+            assets.push(await createImageBitmap(map));
+            if(id!==swToken)return;
+          }
+          worker.postMessage({...fields,assets,angle:spin},assets);
+          assets.length=0; // Ownership transferred to the worker.
+        }finally{assets.forEach(image=>image.close())}
       }else{
-        const [atlas,belt]=maps.map(extract);
+        const atlas=extract(maps[0],lowMemory?512:1024);
+        const belt=maps[1]&&extract(maps[1]);
         const buffers=[atlas.data.buffer];
         if(belt)buffers.push(belt.data.buffer);
         worker.postMessage({...fields,atlas,belt,angle:spin},buffers);
@@ -170,9 +181,9 @@
     if(data.miss){sendMaps(data.id);return}
     if(data.failed){softwareFailed(data.id);return}
     if(!data.result)return;
-    const ctx=swLayer.getContext('2d');
-    if(!ctx){stopSoftware();return}
-    ctx.putImageData(new ImageData(data.result,swLayer.width,swLayer.height),0,0);
+    swContext??=swLayer.getContext('2d');
+    if(!swContext){stopSoftware();return}
+    swContext.putImageData(new ImageData(data.result,swLayer.width,swLayer.height),0,0);
     if(!swLayer.isConnected){
       const last=still.querySelector('.software');
       if(last)last.replaceWith(swLayer);
@@ -196,7 +207,7 @@
       swLayer.className='software';swLayer.width=swLayer.height=size;
       // Check the worker's projection cache before decoding or copying textures.
       swBusy=true;
-      worker.postMessage({id:swToken,key:atlas(i)+'|'+size,probe:true,angle:spin,lowMemory});
+      worker.postMessage({id:swToken,key:atlas(i)+'|'+size,world:i,size,params:worlds[i],probe:true,angle:spin,lowMemory});
     }catch{stopSoftware()}
   }
   function renderSoftware(now){
@@ -204,31 +215,57 @@
     if(!worker||!swLayer){needPaint=false;return}
     if(swBusy)return;
     if(!swActive)return;
-    const rate=turning()?31:96;
-    if(now-swLast<rate&&!needPaint)return;
-    needPaint=false;swBusy=true;swLast=now;
+    const period=1000/(turning(now)?30:10);
+    if(!needPaint&&(paused||early(swNext,now,period)))return;
+    swNext=advance(swNext,now,period);
+    needPaint=false;swBusy=true;
     worker.postMessage({angle:spin,id:swToken,reuse:returned},returned?[returned.buffer]:[]);
     returned=null;
   }
 
   let lastTime=0,frameID=0,lastActivity=0;
   let nextTick=0,nextDraw=0,lateMs=0,stableMs=0;
-  // A deadline accumulator avoids rounding 45 ms up twice at 60 Hz.
-  const advance=(deadline,now,step)=>Math.abs(deadline-now)>step/2?now+step:deadline+step;
-  function adaptResolution(delta,interactive){
-    if(!gpuReady||paused||delta<=0||delta>250)return;
-    const budget=interactive?1000/60:1000/30;
-    if(delta>budget*1.7){
+  // Keep the phase on displays whose refresh interval does not divide the target.
+  const early=(deadline,now,step)=>now+1<deadline&&deadline-now<=step;
+  const advance=(deadline,now,step)=>now-deadline>=step||deadline>now+1?now+step:deadline+step;
+  let priorFrame=0,frameBudget=1000/60,fastFrames=0,priorTurn=0;
+  function observeRefresh(now){
+    const gap=now-priorFrame;
+    priorFrame=now;
+    if(!lastTime){frameBudget=1000/60;fastFrames=priorTurn=0;return}
+    // Require a run of short intervals before assuming a fast panel.
+    if(gap>=4&&gap<14){
+      if(++fastFrames>=6)frameBudget+=.1*(gap-frameBudget);
+    }else{
+      fastFrames=0;
+      if(!priorTurn&&gap>=14&&gap<19)frameBudget+=.12*(1000/60-frameBudget);
+    }
+  }
+  function adaptResolution(now,active){
+    const delta=now-priorTurn;
+    const continuous=priorTurn&&active&&delta>0&&delta<150;
+    priorTurn=active?now:0;
+    if(!active){
+      lateMs=stableMs=0;
+      // Restore full detail as soon as the view comes to rest.
+      if(renderScale!==1||expandedBuffer){renderScale=1;sizeGL()}
+      return;
+    }
+    if(!continuous||paused)return;
+    // Only consecutive, requested GPU frames indicate rendering pressure.
+    // Idle frames, texture downloads and background tabs must not reduce detail.
+    const budget=Math.max(frameBudget,1000/144);
+    if(delta>budget*1.25){
       lateMs+=delta;stableMs=0;
     }else{
-      lateMs=Math.max(0,lateMs-delta*.6);stableMs+=delta;
+      lateMs=Math.max(0,lateMs-delta*.7);stableMs+=delta;
     }
-    if(lateMs>750&&renderScale>.72){
-      renderScale=Math.max(.72,renderScale-.1);
-    }else if(stableMs>5000&&renderScale<1){
-      renderScale=Math.min(1,renderScale+.1);
+    if(lateMs>300&&renderScale>.6){
+      renderScale=Math.max(.6,renderScale-.1);
+    }else if(stableMs>1800&&renderScale<1){
+      renderScale=Math.min(1,renderScale+.05);
     }else return;
-    lateMs=stableMs=0;sizeGL();
+    lateMs=stableMs=0;sizeGL(expandedBuffer);
   }
   // Sample the visible disc in physical pixels, including zoom and the expanded
   // view. Reallocate only after the gesture settles, never on every pointer event.
@@ -237,35 +274,70 @@
     return r*zoomTarget*clamp(devicePixelRatio||1,1,3.5);
   };
   const softwareSize=()=>2*Math.ceil(clamp(pixelRadius()*1.12,148,lowMemory?208:300));
-  let resolutionTimer;
+  let resolutionTimer,resizePending=false;
   function settleResolution(){
     clearTimeout(resolutionTimer);
     resolutionTimer=setTimeout(()=>{
-      if(gpuReady){sizeGL();wake()}
+      // Setting canvas.width clears the drawing buffer immediately. Defer
+      // that change to the same animation frame as the replacement draw.
+      if(gpuReady){resizePending=true;needPaint=true;wake()}
       else if(mode==='software'&&swLayer&&Math.abs(swLayer.width-softwareSize())>16){
         startSoftware(idx,true);
       }
     },180);
   }
-  // Project the tilted outer ring into screen space. Keep headroom for small
-  // camera movements and grow only when the ring actually needs the full height.
-  function ringExtent(angle,tilt){
-    return 2.47*Math.hypot(Math.sin(angle),Math.cos(angle)*Math.sin(tilt));
-  }
-  function sizeGL(tall=false){
+  // Keep the whole atmosphere. For a tilted ring, the squared projected
+  // extents on both axes are 1 - cos²(incline) * sin²/cos²(roll).
+  let glRadius=0,halfWidth=0,halfHeight=0,expandedBuffer=0;
+  function sizeGL(expand=0){
     if(!gl||gl.isContextLost())return;
-    const belt=ringed(idx),w=worlds[idx],span=belt?5:3.2;
-    const r=Math.floor(Math.min(lowMemory?360:512,pixelRadius(),maxBuffer/span)*renderScale);
+    const belt=ringed(idx),w=worlds[idx];
+    const r=Math.floor(Math.min(lowMemory?360:512,pixelRadius(),maxBuffer/(belt?5:3.2))*renderScale);
     if(r<=0)return;
-    const compact=belt&&!tall&&ringExtent(w.roll+roll,clamp(w.incline+pitch,.065,.99))<1.5;
-    const width=Math.round(span*r),height=compact?Math.round(3.2*r):width;
-    if(canvas.width===width&&canvas.height===height)return;
-    canvas.width=width;canvas.height=height;
-    canvas.style.height=compact?'64%':'';
-    canvas.style.top=compact?'18%':'';
+    expandedBuffer=belt?expand:0;
+    let x=1.6,y=1.6;
+    if(belt){
+      const c=Math.cos(clamp(w.incline+pitch,.065,.99)),angle=w.roll+roll;
+      // Quantize to tenths of a radius and leave space for parallax.
+      const extent=n=>clamp(Math.ceil(24.7*Math.sqrt(1-n*n)+1)/10,1.6,2.5);
+      x=(expand&1)?2.5:extent(c*Math.sin(angle));
+      y=(expand&2)?2.5:extent(c*Math.cos(angle));
+    }
+    const width=Math.round(2*x*r),height=Math.round(2*y*r);
+    if(glRadius===r&&canvas.width===width&&canvas.height===height)return;
+    glRadius=r;halfWidth=x;halfHeight=y;
+    if(canvas.width!==width)canvas.width=width;
+    if(canvas.height!==height)canvas.height=height;
+    canvas.style.width=x*40+'%';canvas.style.left=(50-x*20)+'%';
+    canvas.style.height=y*40+'%';canvas.style.top=(50-y*20)+'%';
     gl.viewport(0,0,width,height);
     needPaint=true;verifyDraw=true;
   }
+  // Intersect adjacent tangent lines of a circle and a projected ellipse.
+  // Taking the larger support in each direction encloses their union even
+  // at a grazing angle. Only the resulting polygon runs the fragment shader.
+  const sides=32;
+  const vertexSource=`
+    precision highp float;
+    precision mediump int;
+    attribute vec2 point;
+    uniform vec2 uCenter;
+    uniform float uRadius, uRoll, uIncline;
+    uniform int uWorld;
+    const float halfStep = 3.14159265359 / ${sides}.0;
+    float support(vec2 n, float tilt) {
+      if (uWorld == 1 || uWorld == 2) return 1.54;
+      return max(1.54, 2.47 * length(vec2(n.x, n.y * tilt)));
+    }
+    void main() {
+      float c = cos(halfStep), s = sin(halfStep);
+      vec2 tangent = vec2(-point.y, point.x);
+      float a = support(point*c - tangent*s, sin(uIncline));
+      float b = support(point*c + tangent*s, sin(uIncline));
+      vec2 v = point*((a+b)/(2.*c)) + tangent*((b-a)/(2.*s));
+      vec2 pos = v*cos(uRoll) + vec2(-v.y, v.x)*sin(uRoll);
+      gl_Position = vec4(pos*uRadius/uCenter, 0., 1.);
+    }`;
   function compile(type,code){
     const sh=gl.createShader(type);
     gl.shaderSource(sh,code);
@@ -330,7 +402,7 @@
   async function initGL(){
     const epoch=++glEpoch;
     try{
-      gl=canvas.getContext('webgl',{antialias:false,preserveDrawingBuffer:false,alpha:true,premultipliedAlpha:true,depth:false,powerPreference:'low-power'});
+      gl=canvas.getContext('webgl',{antialias:false,preserveDrawingBuffer:false,alpha:true,premultipliedAlpha:true,depth:false,powerPreference:lowMemory?'low-power':'high-performance'});
       if(!gl){fallback();return}
       maxTexture=gl.getParameter(gl.MAX_TEXTURE_SIZE);
       maxBuffer=Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
@@ -342,7 +414,7 @@
       ]);
       if(epoch!==glEpoch)return;
       shader=gl.createProgram();
-      compile(gl.VERTEX_SHADER,'attribute vec2 point;void main(){gl_Position=vec4(point,0.,1.);}');
+      compile(gl.VERTEX_SHADER,vertexSource);
       const gradients=gl.getExtension('OES_standard_derivatives')&&gl.getExtension('EXT_shader_texture_lod');
       const extensions=gradients?'#extension GL_OES_standard_derivatives : enable\n#extension GL_EXT_shader_texture_lod : enable\n#define PERIODIC_LOD 1\n':'';
       compile(gl.FRAGMENT_SHADER,extensions+code);
@@ -356,7 +428,13 @@
       gl.useProgram(shader);
       const vb=gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER,vb);
-      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+      const fan=new Float32Array((sides+2)*2);
+      for(let i=0;i<=sides;i++){
+        const radians=tau*i/sides;
+        fan[2*i+2]=Math.cos(radians);
+        fan[2*i+3]=Math.sin(radians);
+      }
+      gl.bufferData(gl.ARRAY_BUFFER,fan,gl.STATIC_DRAW);
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
       for(const key of ['Center','Radius','Rotation','Incline','Roll','Sun','World','Clock']){
@@ -372,6 +450,7 @@
     e.preventDefault();glEpoch++;fallback();
   });
   canvas.addEventListener('webglcontextrestored',initGL);
+  let croppedZoom=0;
   function drawPlanet(now){
     const w=worlds[idx], ambient=paused?0:Math.sin(time*.16)*.006;
     const angle=w.roll+roll+px*.017+ambient;
@@ -382,19 +461,45 @@
       renderSoftware(now);
       return;
     }
-    const period=1000/(turning()?60:15);
-    if(!needPaint&&(paused||(now+.5<nextDraw&&nextDraw-now<period)))return;
-    nextDraw=advance(nextDraw,now,period);
-    if(canvas.height<canvas.width&&ringExtent(angle,tilt)>1.57)sizeGL(true);
-    gl.uniform2f(loc.Center,canvas.width*.5,canvas.height*.5);
-    gl.uniform1f(loc.Radius,canvas.width/(ringed(idx)?5:3.2));
+    if(resizePending){resizePending=false;sizeGL()}
+    const active=turning(now)&&!paused;
+    const crop=focused&&full===1&&!ride&&zoom>1.05&&Math.abs(zoom-zoomTarget)<.02;
+    // Redraw the missing margins before leaving a zoomed view, even when paused.
+    const expose=croppedZoom>0&&(!crop||zoomTarget<croppedZoom);
+    if(!needPaint&&!expose&&(paused||(!active&&early(nextDraw,now,1000/15))))return;
+    nextDraw=active?now:advance(nextDraw,now,1000/15);
+    adaptResolution(now,active);
+    if(ringed(idx)&&expandedBuffer!==3){
+      const c=Math.cos(tilt),sx=c*Math.sin(angle),sy=c*Math.cos(angle);
+      // During rotation grow only the axis that would clip the ring.
+      let expand=expandedBuffer;
+      if(2.47**2*(1-sx*sx)>halfWidth**2)expand|=1;
+      if(2.47**2*(1-sy*sy)>halfHeight**2)expand|=2;
+      if(expand!==expandedBuffer)sizeGL(expand);
+    }
+    if(verifyDraw){
+      gl.uniform2f(loc.Center,canvas.width*.5,canvas.height*.5);
+      gl.uniform1f(loc.Radius,glRadius);
+      gl.uniform1i(loc.World,idx);
+    }
     gl.uniform1f(loc.Rotation,spin%1);
     gl.uniform1f(loc.Incline,tilt);
     gl.uniform1f(loc.Roll,angle);
     gl.uniform1f(loc.Sun,w.sun-px*.025+py*.05-hover*.065);
-    gl.uniform1i(loc.World,idx);
     gl.uniform1f(loc.Clock,time);
-    gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if(crop){
+      // Zoom can push most of the disc offscreen. Leave a generous border
+      // for parallax, slight scale changes and CSS rounding between frames.
+      const scale=glRadius/visibleRadius,pad=Math.max(24,.075*visibleRadius);
+      const x=Math.floor(canvas.width*.5-(fitX+pad)*scale);
+      const y=Math.floor(canvas.height*.5-(screenH-fitY+pad)*scale);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(x,y,Math.ceil((screenW+2*pad)*scale),Math.ceil((screenH+2*pad)*scale));
+    }
+    gl.drawArrays(gl.TRIANGLE_FAN,0,sides+2);
+    if(crop)gl.disable(gl.SCISSOR_TEST);
+    croppedZoom=crop?zoomTarget:0;
     if(verifyDraw){
       verifyDraw=false;
       if(gl.getError()!==gl.NO_ERROR){fallback(Error('WebGL frame failed'));return}
@@ -435,11 +540,14 @@
     }
     starsDirty=true;needPaint=true;wake();
   }
-  let nextMeteor=3.2,frontDirty=false,starsDirty=true,lastStars=-1;
+  let nextMeteor=3.2,starsDirty=true,lastStars=-1;
+  let starX=0,starY=0;
   function background(dt){
     if(!far)return;
-    if(!starsDirty&&!rockets.length&&time-lastStars<.064&&Math.abs(px-mx)+Math.abs(py-my)<.01)return;
-    starsDirty=false;lastStars=time;
+    // Subpixel parallax does not need a full repaint on every pointer event.
+    if(!starsDirty&&!rockets.length&&time-lastStars<.064&&
+       Math.abs(px-starX)+Math.abs(py-starY)<.035)return;
+    starsDirty=false;lastStars=time;starX=px;starY=py;
     far.clearRect(0,0,screenW,screenH);
     far.fillStyle='#d7ebff';
     for(const star of stars){
@@ -525,7 +633,7 @@
     falloff.addColorStop(1,'rgba('+color+',0)');
     front.strokeStyle=front.fillStyle=falloff;
     front.lineCap='round';
-    const count=small.matches?100:196;
+    const count=priorTier?100:196;
     const travel=span*(1-.54*end);
     const flight=fading?Math.max(0,light.end-light.start):age;
     for(let layer=0;layer<4;layer++){
@@ -551,20 +659,33 @@
     front.globalAlpha=1;
   }
   const warpPaths=Array.from({length:18},()=>[]);
+  // Keep bounds in CSS pixels. Cursor trails typically touch just a small
+  // patch of the foreground canvas. Warp and debut light cover the viewport.
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+  function includeParticle(x,y){
+    left=Math.min(left,x);top=Math.min(top,y);
+    right=Math.max(right,x);bottom=Math.max(bottom,y);
+  }
   function foreground(dt,strength,stage,now,r){
     if(!front)return;
     const color=worlds[idx].rgb;
     const active=(starlight||lines.length||particles.length||strength>0)&&!paused;
-    if(!active&&!frontDirty)return;
-    front.clearRect(0,0,screenW,screenH);
-    frontDirty=Boolean(active);
+    if(right>=left){
+      // Pad for the longest sparkle arm, antialiasing and fractional DPR.
+      front.clearRect(left-8,top-8,right-left+16,bottom-top+16);
+      left=top=Infinity;right=bottom=-Infinity;
+    }
     if(!active)return;
+    if(starlight||strength>0){
+      left=top=0;right=screenW;bottom=screenH;
+    }
     front.globalCompositeOperation='lighter';
     if(starlight)streamStars(now,r,color);
     while(lines.length&&time-lines[0].t>.35)lines.shift();
     for(let i=1;i<lines.length;i++){
       const a=lines[i-1],b=lines[i],k=1-(time-b.t)/.35;
       if((b.x-a.x)**2+(b.y-a.y)**2>10000)continue;
+      includeParticle(a.x,a.y);includeParticle(b.x,b.y);
       front.strokeStyle='rgba('+color+','+.5*k*k+')';
       front.lineWidth=.32+k*1.14;
       front.beginPath();front.moveTo(a.x,a.y);front.lineTo(b.x,b.y);front.stroke();
@@ -574,6 +695,7 @@
       if(p.age>=p.life){particles.splice(i,1);continue}
       const k=1-p.age/p.life;
       p.x+=p.vx*dt*k;p.y+=p.vy*dt*k;
+      includeParticle(p.x,p.y);
       front.fillStyle='rgba('+color+','+k+')';
       const dim=p.size*k;
       front.fillRect(p.x-dim/2,p.y-dim/2,dim,dim);
@@ -591,7 +713,7 @@
       source.addColorStop(1,'rgba('+color+',0)');
       front.fillStyle=source;front.fillRect(0,0,screenW,screenH);
       // Batch trails by width and brightness instead of making hundreds of draws.
-      const total=small.matches?300:warpStars.length;
+      const total=priorTier?300:warpStars.length;
       for(let j=0;j<total;j++){
         const s=warpStars[j],f=(s.p+stage*s.z*1.6)%1;
         const z=reach*f*f;
@@ -639,7 +761,9 @@
   function travel(n,warp=false){
     const i=(n+worlds.length)%worlds.length;
     const launchCharge=warp?charging:0;
-    releaseCharge();
+    // A new selection consumes the hold or drag. The old pointer/key release
+    // must not produce another tap or keep the next planet in drag mode.
+    if(press)cancelGesture();
     if(i===idx&&!ride){
       if(gpuReady&&glID!==idx)loadSurface(i);
       if(mode==='software'&&!swLayer)startSoftware(i);
@@ -686,33 +810,38 @@
   function tick(now){
     frameID=0;
     if(document.hidden)return;
+    observeRefresh(now);
     const delta=lastTime?now-lastTime:16;
-    const interactive=turning()||ride||starlight||press?.eligible||lines.length||particles.length||
+    const moving=turning(now)||ride||press?.eligible||
       Math.abs(full-(focused?1:0))>.001||Math.abs(zoom-zoomTarget)>.001;
-    const period=1000/(interactive?60:30);
-    // Pointer events change the pose, but cannot bypass pacing on 90/120/144 Hz panels.
-    if(!paused&&(!needPaint||swBusy)&&now+.5<nextTick&&nextTick-now<period){wake();return}
+    // Follow the display during direct interaction. Never submit a draw from
+    // an input event: multiple events in the same refresh share a single pose.
+    const period=moving?0:1000/(starlight||lines.length||particles.length||rockets.length?60:30);
+    const due=gpuReady&&glID===idx&&!early(nextDraw,now,1000/15);
+    if(!paused&&!due&&(!needPaint||swBusy)&&early(nextTick,now,period)){wake();return}
     nextTick=advance(nextTick,now,period);
-    adaptResolution(delta,interactive);
     const dt=Math.min(delta,54)*.001;
     lastTime=now;
     const quiet=paused;
     if(!quiet)time+=dt;
     const ease=quiet?1:1-Math.exp(-dt*5.7);
-    px=mix(px,quiet?0:mx,ease);py=mix(py,quiet?0:my,ease);
-    hover=mix(hover,hTarget,ease);zoom=mix(zoom,zoomTarget,ease);
+    px=approach(px,quiet?0:mx,ease);py=approach(py,quiet?0:my,ease);
+    hover=approach(hover,hTarget,ease);zoom=approach(zoom,zoomTarget,ease);
     const before=full;
     full=mix(full,focused?1:0,ease);
     if(Math.abs(before-full)<.0006&&Math.abs(full-(focused?1:0))<.01)full=focused?1:0;
     if((full===0||full===1)&&before!==full)settleResolution();
     if(!dragging&&!quiet){
-      spin+=dt*(.0045+velocity+.008*hover);
-      roll+=dt*rollVelocity;
-      velocity*=Math.exp(-dt*2.84);
-      rollVelocity*=Math.exp(-dt*3.52);
+      // Integrate the decay over this frame so a flick travels the same
+      // distance at 30, 60 or 120 Hz, including the slower tail at rest.
+      const spinDecay=Math.exp(-dt*2.84),rollDecay=Math.exp(-dt*3.52);
+      spin+=dt*(.0045+.008*hover)+velocity*(1-spinDecay)/2.84;
+      roll+=rollVelocity*(1-rollDecay)/3.52;
+      velocity*=spinDecay;
+      rollVelocity*=rollDecay;
     }
     if(press&&press.eligible&&!ride){
-      const t=clamp((now-press.at-105)/600,0,1);
+      const t=clamp((now-press.at-CHARGE_DELAY_MS)/CHARGE_MS,0,1);
       if(t>.24&&!press.primed){
         press.primed=true;
         trigger('orbit-charge',true);
@@ -722,7 +851,6 @@
       charge.style.opacity=String(Math.min(1,t*8));
       meter.style.strokeDashoffset=String(1-t);
       if(t>=1){
-        press.fired=true;
         travel(idx+1,true);
       }
     }
@@ -747,7 +875,7 @@
     const skyPose='translate3d('+px*7+'px,'+py*7+'px,0) scale('+fieldScale+')';
     if(skyPose!==priorSky){sky.style.transform=skyPose;priorSky=skyPose}
     const rFull=Math.min(screenH*.339,screenW*.325);
-    const tight=small.matches && screenH>540;
+    const tight=priorTier&&screenH>540;
     const wideRing=idx===3&&!tight;
     const safeOffset=wideRing ? .028*screenW : 0;
     const wideScale=wideRing ? .805 : (idx===3 ? .93 : 1);
@@ -764,29 +892,45 @@
     major.style.transform='translate(-50%,-50%) translate3d('+radius*(px*.074+.064*Math.sin(off*.12))+'px,'+radius*(py*.081+.069*Math.sin(off*.08))+'px,0) rotate('+(-4+px*6)+'deg)';
     minor.style.transform='translate(-50%,-50%) translate3d('+radius*(-px*.056-.079*Math.sin(off*.071))+'px,'+radius*(-py*.051+.094*Math.sin(off*.14))+'px,0) rotate(-18deg)';
     background(dt);drawPlanet(now);foreground(dt,strength,stage,now,visibleRadius);
-    if(!quiet||ride||press?.eligible||keyHold||dragging)wake();
+    if(!quiet||ride||press?.eligible)wake();
   }
   function wake(){if(!frameID&&!document.hidden)frameID=requestAnimationFrame(tick)}
-  function beginCharge(x,y,kind){
-    if(ride)return;
-    press={x,y,at:performance.now(),eligible:true,kind,fired:false};
+  const CHARGE_DELAY_MS=105, CHARGE_MS=600;
+  function inputTime(e){
+    const now=performance.now();
+    // Ignore timestamps from a different clock origin.
+    return Math.abs(e.timeStamp-now)<1000?e.timeStamp:now;
+  }
+  function beginCharge(x,y,kind,at){
+    press={x,y,at,eligible:true,kind};
     const rect=shell.getBoundingClientRect();
     charge.style.left=(x-rect.x)+'px';charge.style.top=(y-rect.y)+'px';
     wake();
   }
   function releaseCharge(){
-    if(press?.eligible&&press.primed)trigger('orbit-charge',false);
+    if(!press?.eligible)return;
+    if(press.primed)trigger('orbit-charge',false);
     charging=0;
-    if(press)press.eligible=false;
+    press.eligible=false;
     charge.style.opacity='0';meter.style.strokeDashoffset='1';
+  }
+  // The key/pointer can be released after the threshold but before the next
+  // animation frame. Use the input timestamp rather than add another timer.
+  function finishHold(e){
+    if(!press?.eligible||inputTime(e)-press.at<CHARGE_DELAY_MS+CHARGE_MS)return false;
+    charging=1;
+    travel(idx+1,true);
+    return true;
   }
   function resetView(){
     velocity=0;rollVelocity=0;roll=0;pitch=0;spin=0;zoomTarget=1;settleResolution();
     needPaint=true;wake();
   }
   function magnify(value){
+    const next=clamp(value,.67,focused?2.2:small.matches?1.32:1.31);
+    if(zoomTarget===next)return;
     if(!starting)start();
-    zoomTarget=clamp(value,.67,focused?2.2:small.matches?1.32:1.31);
+    zoomTarget=next;
     settleResolution();
     wake();
   }
@@ -807,7 +951,16 @@
   let pinch=0,initial=0,previous=0,grabbed=false,wasPinch=false;
   // Ignore auto-spin and tap impulses. Sample the hand-driven turn and its
   // inertia on the existing frame loop, sending a final zero even if it sleeps.
-  let handTurn=false,lastMotion=0,sentSpeed=0,sentZoom=1,sentFocus=false;
+  let handTurn=false,lastMotion=0,sentSpeed=0,sentZoom=1,sentFocus=false,stopTimer;
+  // During a paused drag the frame loop sleeps between pointer events. Stop
+  // the wind sound even if the finger stays down after motion has ceased.
+  function checkPausedTurn(){
+    stopTimer=null;
+    if(!paused||!dragging||!sentSpeed)return;
+    const now=performance.now();
+    if(now-previous>90)reportMotion(now);
+    else stopTimer=setTimeout(checkPausedTurn,100-(now-previous));
+  }
   function reportMotion(now){
     if(!handTurn&&!sentSpeed&&sentZoom===zoomTarget&&sentFocus===focused)return;
     if(dragging&&now-previous>90)handTurn=false;
@@ -821,6 +974,7 @@
       const zoomChanged=settled?level!==sentZoom:Math.abs(level-sentZoom)>=.005;
       if(!zoomChanged&&Math.abs(speed-sentSpeed)<.025)return;
     }
+    if(paused&&speed&&!stopTimer)stopTimer=setTimeout(checkPausedTurn,100);
     sentSpeed=speed;sentZoom=level;sentFocus=focused;lastMotion=now;
     trigger('orbit-motion',{speed,zoom:level,immersive:focused});
   }
@@ -829,28 +983,32 @@
     return Math.hypot(a.x-b.x,a.y-b.y);
   }
   target.addEventListener('pointerdown',e=>{
-    if(e.button!==0||ride||keyHold||fingers.size>=2||press?.kind==='button')return;
+    if(e.button!==0||ride||fingers.size>=2||(press&&press.kind!=='planet'))return;
     const x=e.clientX,y=e.clientY;
     target.setPointerCapture(e.pointerId);
     fingers.set(e.pointerId,{x,y});
     if(fingers.size===1){
-      previous=performance.now();grabbed=false;wasPinch=false;
+      previous=inputTime(e);grabbed=false;wasPinch=false;
       dragging=true;velocity=rollVelocity=0;
-      beginCharge(x,y,'planet');
+      beginCharge(x,y,'planet',previous);
       shell.classList.add('is-dragging');
     }else if(fingers.size===2){
       releaseCharge();velocity=rollVelocity=0;wasPinch=true;pinch=Math.max(1,distance());initial=zoomTarget;
     }
   });
   target.addEventListener('pointermove',e=>{
-    if(!fingers.has(e.pointerId)||!press||press.fired)return;
+    if(!fingers.has(e.pointerId)||!press)return;
     const x=e.clientX,y=e.clientY,p=fingers.get(e.pointerId);
+    // Measure the full displacement once the gesture leaves the tap dead zone.
+    if(fingers.size===1&&!grabbed&&Math.hypot(x-press.x,y-press.y)<5)return;
     const dx=x-p.x,dy=y-p.y;
     p.x=x;p.y=y;
     if(fingers.size>1){magnify(initial*distance()/pinch);return}
-    if(!grabbed&&Math.hypot(x-press.x,y-press.y)<5)return;
-    releaseCharge();grabbed=true;
-    const now=performance.now(),elapsed=clamp((now-previous)/1000,.008,.066);
+    if(!grabbed){releaseCharge();grabbed=true}
+    const now=inputTime(e),elapsed=clamp((now-previous)/1000,.001,.066);
+    // Smooth over 25ms regardless of the device's event rate. Limiting the
+    // result also preserves slow drags reported as occasional whole pixels.
+    const blend=1-Math.exp(-40*elapsed);
     previous=now;
     const dragRadius=Math.max(1,visibleRadius||radius*zoom);
     const u=dx/dragRadius;
@@ -860,8 +1018,8 @@
     pitch=clamp(pitch+v*.50,.07-worlds[idx].incline,.89-worlds[idx].incline);
     spin+=amount;
     roll+=deflect;
-    velocity=mix(velocity,clamp(amount/elapsed,-.68,.68),.48);
-    rollVelocity=mix(rollVelocity,clamp(deflect/elapsed,-1.6,1.6),.48);
+    velocity=clamp(mix(velocity,amount/elapsed,blend),-.68,.68);
+    rollVelocity=clamp(mix(rollVelocity,deflect/elapsed,blend),-1.6,1.6);
     handTurn=true;
     if(paused)needPaint=true;
     wake();
@@ -871,12 +1029,13 @@
     if(fingers.size){
       const point=fingers.values().next().value;
       if(press){press.x=point.x;press.y=point.y}
-      grabbed=false;previous=performance.now();
+      grabbed=false;previous=inputTime(e);
       return;
     }
     const now=performance.now();
-    if(now-previous>90)velocity=rollVelocity=0;
-    if(press&&!grabbed&&!wasPinch&&!press.fired&&e.type==='pointerup'){
+    if(paused||e.type!=='pointerup'||now-previous>90)velocity=rollVelocity=0;
+    if(press&&!grabbed&&!wasPinch&&e.type==='pointerup'){
+      if(finishHold(e))return;
       burst(e.clientX,e.clientY-shell.getBoundingClientRect().top,29,1.35);
       if(!paused){rollVelocity=.26;velocity=-.084}
       trigger('orbit-note',idx+1);
@@ -893,7 +1052,7 @@
   ['pointerup','pointercancel','lostpointercapture'].forEach(type=>target.addEventListener(type,drop));
   target.addEventListener('contextmenu',e=>e.preventDefault());
   target.addEventListener('wheel',e=>{
-    if(e.ctrlKey||e.metaKey||(!focused&&shell.offsetHeight>innerHeight+4))return;
+    if(!e.deltaY||e.ctrlKey||e.metaKey||(!focused&&screenH>innerHeight+4))return;
     e.preventDefault();
     const factor=e.deltaMode===1?16:e.deltaMode===2?screenH:1;
     magnify(zoomTarget*Math.exp(-clamp(e.deltaY*factor,-130,130)*.0014));
@@ -906,19 +1065,27 @@
     trail(e.clientX,y);
   },{passive:true});
   document.addEventListener('pointerleave',()=>{mx=my=0});
-  $('warp').addEventListener('pointerdown',e=>{
+  const warpButton=$('warp');
+  warpButton.addEventListener('pointerdown',e=>{
     if(e.button||ride||dragging||press)return;
-    $('warp').setPointerCapture(e.pointerId);
-    beginCharge(e.clientX,e.clientY-45,'button');
+    warpButton.setPointerCapture(e.pointerId);
+    const bounds=warpButton.getBoundingClientRect();
+    beginCharge(e.clientX,e.clientY-45,'button',inputTime(e));
+    press.pointerId=e.pointerId;
+    press.bounds=bounds;
   });
-  for(const type of ['pointerup','pointercancel','lostpointercapture']){
-    $('warp').addEventListener(type,e=>{
-      if(press?.kind!=='button')return;
-      if(e.type==='pointerup'&&press.eligible&&!press.fired)travel(idx+1,true);
-      releaseCharge();press=null;
+  for(const type of ['pointermove','pointerup','pointercancel','lostpointercapture']){
+    warpButton.addEventListener(type,e=>{
+      if(press?.kind!=='button'||e.pointerId!==press.pointerId)return;
+      // Explicit pointer capture also delivers releases outside the button.
+      const {left,right,top,bottom}=press.bounds;
+      const inside=e.clientX>=left&&e.clientX<=right&&e.clientY>=top&&e.clientY<=bottom;
+      if(e.type==='pointermove'&&inside)return;
+      if(e.type==='pointerup'&&inside)travel(idx+1,true);
+      else cancelGesture();
     });
   }
-  $('warp').addEventListener('click',e=>{if(!e.detail&&!ride)travel(idx+1,true)});
+  warpButton.addEventListener('click',e=>{if(!e.detail&&!ride)travel(idx+1,true)});
   $('zoom-in').addEventListener('click',()=>magnify(zoomTarget+.15));
   $('zoom-out').addEventListener('click',()=>magnify(zoomTarget-.15));
   $('reset').addEventListener('click',resetView);
@@ -929,14 +1096,16 @@
     e.preventDefault();immersive(false);travel(0);
   });
   window.addEventListener('keydown',e=>{
-    if(e.metaKey||e.altKey||e.ctrlKey||dragging||e.target?.matches('input,textarea,[contenteditable]'))return;
+    if(e.metaKey||e.altKey||e.ctrlKey||e.target?.matches('input,textarea,[contenteditable]'))return;
     if(e.key==='Escape'){
-      immersive(false);resetView();releaseCharge();keyHold=false;return;
+      cancelGesture();immersive(false);resetView();return;
     }
+    if(e.key==='Tab'&&press?.kind==='key')cancelGesture();
+    if(dragging)return;
     if(e.target!==document.body&&!e.target.closest('#gesture,.picker,#view-controls,#expand'))return;
     if(e.code==='Space'&&!e.target.closest('button, a')){
       e.preventDefault();
-      if(!e.repeat&&!ride){keyHold=true;beginCharge(fitX,fitY-window.scrollY,'key')}
+      if(!e.repeat&&!ride&&!press)beginCharge(fitX,fitY-window.scrollY,'key',inputTime(e));
     }else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
       e.preventDefault();
       if(!e.repeat){
@@ -946,11 +1115,11 @@
       }
     }else if(e.key==='+'||e.key==='=')magnify(zoomTarget+.15);
     else if(e.key==='-')magnify(zoomTarget-.15);
-    else if(e.key==='0')resetView();
-    else if(/^[1-4]$/.test(e.key))travel(Number(e.key)-1);
+    else if(!e.repeat&&e.key==='0')resetView();
+    else if(!e.repeat&&/^[1-4]$/.test(e.key))travel(Number(e.key)-1);
   });
   window.addEventListener('keyup',e=>{
-    if(e.code==='Space'&&keyHold){releaseCharge();press=null;keyHold=false}
+    if(e.code==='Space'&&press?.kind==='key'&&!finishHold(e))cancelGesture();
   });
   selectButtons.forEach((btn,i)=>{
     btn.addEventListener('click',()=>travel(i));
@@ -981,15 +1150,21 @@
     a.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))light()});
     a.addEventListener('focusout',e=>{if(!a.contains(e.relatedTarget))dim()});
   });
+  function cancelGesture(){
+    releaseCharge();press=null;
+    if(!dragging)return;
+    velocity=rollVelocity=0;
+    dragging=false;fingers.clear();
+    shell.classList.remove('is-dragging');
+  }
   function cancel(){
-    releaseCharge();press=null;keyHold=false;
-    dragging=false;fingers.clear();mx=my=0;
+    cancelGesture();mx=my=0;
+    velocity=rollVelocity=0;
     handTurn=false;reportMotion(performance.now());
     if(hovered!==-1){
       hovered=-1;hTarget=0;
       trigger('orbit-hover',-1);
     }
-    shell.classList.remove('is-dragging');
   }
   window.addEventListener('blur',cancel);
   document.addEventListener('visibilitychange',()=>{
@@ -1005,7 +1180,6 @@
       trigger('orbit-cancel');
       cancel();clearStarlight();
       rockets.length=particles.length=lines.length=0;
-      velocity=rollVelocity=0;
       if(ride&&!ride.switched&&ride.to!==idx)commit(ride.to);
       ride=null;
       if(!starting)showPoster(idx,!reducedData);
