@@ -10,8 +10,8 @@
 #include <random>
 using namespace std;
 extern "C" size_t WebPEncodeRGBA(const uint8_t*,int,int,int,float,uint8_t**);
+extern "C" size_t WebPEncodeLosslessRGBA(const uint8_t*,int,int,int,uint8_t**);
 extern "C" void WebPFree(void*);
-constexpr double TAU=6.283185307179586;
 struct Col {
   double r=0, g=0, b=0;
   Col operator+(Col v)const{return {r+v.r,g+v.g,b+v.b};}
@@ -61,9 +61,16 @@ struct Img{
     auto p=&data[(x+y*w)*4];int i=0;
     for(auto a:{c.r,c.g,c.b}){p[i]=clamp(p[i]+a+.5,0.,255.);i++;}
   }
-  void save(const char *path,float q=95){
-    uint8_t *out=nullptr;size_t size=WebPEncodeRGBA(data.data(),w,h,4*w,q,&out);
-    auto f=fopen(path,"wb");fwrite(out,1,size,f);fclose(f);WebPFree(out);
+  void save(const char *path,float q=95,bool lossless=false){
+    uint8_t *out=nullptr;
+    size_t size=lossless?WebPEncodeLosslessRGBA(data.data(),w,h,4*w,&out)
+                        :WebPEncodeRGBA(data.data(),w,h,4*w,q,&out);
+    if(!size||!out){fprintf(stderr,"Cannot encode %s\n",path);exit(1);}
+    auto f=fopen(path,"wb");
+    if(!f){perror(path);exit(1);}
+    size_t written=fwrite(out,1,size,f);
+    WebPFree(out);
+    if(fclose(f)||written!=size){fprintf(stderr,"Cannot write %s\n",path);exit(1);}
     fprintf(stderr,"%s  %zuk\n",path,size/1000);
   }
 };
@@ -238,7 +245,8 @@ void belt(){
     double glow=ss(1.12,1.66,r)*.42+f*.15+dust*.19+.49+.18*s;
     for(int j=0;j<8;j++)o.pix(i,j,{d*255,glow*255,(.45+f*.45+dust*.213)*255});
   }
-  o.save("dist/assets/rings.webp",100);
+  // Cross-channel chroma subsampling changes optical depth even at quality 100.
+  o.save("dist/assets/rings.webp",100,true);
 }
 int main(int argc,char **argv){
   if(argc==1||!strcmp(argv[1],"sky"))sky();

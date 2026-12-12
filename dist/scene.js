@@ -8,6 +8,10 @@
   const selectButtons=Array.from(document.querySelectorAll('.picker button'));
   const mot=window.matchMedia('(prefers-reduced-motion: reduce)');
   const small=window.matchMedia('(max-width: 760px), (max-aspect-ratio: 4/5)');
+  let paused=mot.matches;
+  const standalone=!!$('orbit-shader');
+  // The offline exporter embeds assets in the document, with no runtime code rewriting.
+  const asset=path=>standalone?$('asset:'+path).textContent.trim():path;
   const worlds=[
     {name:'Caelum', incline:.275, roll:.391, sun:.87, rgb:'158,204,255'},
     {name:'Ember', incline:.155, roll:-.24, sun:.97, rgb:'255,163,112'},
@@ -23,16 +27,33 @@
   const seeds=[$('photo'),...$('reserves').querySelectorAll('img')];
   const photos=$('photos');
   const reducedData=navigator.connection?.saveData||/2g/.test(navigator.connection?.effectiveType||'');
-  // All layouts use the same source maps. Only the canvas dimensions vary.
+  const lowMemory=reducedData||navigator.deviceMemory<=4;
+  let skyPath;
+  function updateSky(w,h){
+    const path=standalone?'assets/hd/deep-sky.webp':reducedData?'assets/sky-lite.webp':
+      w/h<=.8?'assets/sky-portrait.webp':w*(devicePixelRatio||1)<=1600?'assets/sky-medium.webp':'assets/hd/deep-sky.webp';
+    if(path!==skyPath){
+      skyPath=path;
+      sky.style.setProperty('--sky-image','url("'+asset(path)+'")');
+    }
+  }
   const cover=i=>'assets/hd/'+selectButtons[i].dataset.world+'-cover.webp';
   const atlas=i=>'assets/hd/'+selectButtons[i].dataset.world+'.webp';
   const beltURL='assets/rings.webp';
   const ringed=i=>i===0||i===3;
   let revision=0;
+  function pruneImages(){
+    const limit=lowMemory?3:6;
+    for(const [key,entry] of images){
+      if(images.size<=limit)break;
+      if(entry.decoded&&key!==beltURL&&key!==atlas(idx)&&key!==cover(idx))images.delete(key);
+    }
+  }
   function load(url,priority='auto'){
     // One decoded image can be used by the poster, GPU and CPU renderer.
     const cached=images.get(url);
     if(cached){
+      images.delete(url);images.set(url,cached);
       if(priority==='high')cached.image.fetchPriority='high';
       return cached.ready;
     }
@@ -45,16 +66,16 @@
     record.ready=new Promise((resolve,reject)=>{
       image.onload=async()=>{
         try{await image.decode()}catch{}
-        record.decoded=true;
+        record.decoded=true;pruneImages();
         resolve(image);
       };
       image.onerror=()=>{images.delete(url);reject(new Error('Image missing: '+url))};
-      image.src=url;
+      image.src=asset(url);
     });
     images.set(url,record);
     return record.ready;
   }
-  function showPoster(i,fullImage=mode==='software'||mot.matches){
+  function showPoster(i,fullImage=mode==='software'||(paused&&!reducedData)){
     const generation=++revision;
     const path=cover(i), cached=images.get(path);
     const replacement=cached?.decoded?cached.image:seeds[i];
@@ -73,113 +94,149 @@
     });
   }
   function prepare(i,selected=false){
-    if(i===idx)return;
+    if(i===idx||(!selected&&(reducedData||lowMemory)))return;
     const priority=selected?'high':'low';
-    if(mode==='software'||mot.matches)load(cover(i),priority).catch(()=>{});
-    if((selected||!reducedData)&&!mot.matches)load(atlas(i),priority).catch(()=>{});
+    if(mode==='software'||(paused&&!gpuReady&&!reducedData))load(cover(i),priority).catch(()=>{});
+    // Software checks its projection cache before requesting a map. On a slow
+    // connection only fetch the map the visitor actually selected.
+    if((gpuReady||(mode==='initial'&&!paused&&(starting||selected)))&&!textures.has(atlas(i))){
+      load(atlas(i),priority).catch(()=>{});
+    }
   }
-  let gl,shader,loc={},glID=-1,requested=0,glEpoch=0;
+  let gl,shader,maxTexture=0,maxBuffer=0,verifyDraw=false,loc={},glID=-1,requested=0,glEpoch=0;
   const textures=new Map();
-  let screenW=0,screenH=0,radius=0,baseX=0,baseY=0,fitX=0,fitY=0;
+  let screenW=0,screenH=0,radius=0,visibleRadius=0,baseX=0,baseY=0,fitX=0,fitY=0;
   let idx=0, spin=0, velocity=0, pitch=0, roll=0, rollVelocity=0;
-  let mx=0,my=0,px=0,py=0,time=0,renderedAt=0,zoom=1,zoomTarget=1,full=0,focused=false;
+  let mx=0,my=0,px=0,py=0,time=0,zoom=1,zoomTarget=1,full=0,focused=false;
   let dragging=false,ride=null,press=null,keyHold=false,needPaint=true,charging=0,hover=0,hTarget=0,hovered=-1;
+  // Spin is in turns/second, roll is in radians/second.
+  const turning=(rate=.01)=>dragging||Math.abs(velocity)>rate||Math.abs(rollVelocity)>rate*tau;
   let renderScale=1, gpuReady=false, mode='initial';
-  let returned=null,worker=null,swBusy=false,swLast=0,swLayer=null,swToken=0,swActive=false;
+  let returned=null,worker=null,workerURL=null,swBusy=false,swLast=0,swLayer=null,swToken=0,swActive=false;
   let softwareBitmaps=typeof createImageBitmap==='function'&&typeof OffscreenCanvas==='function';
   function detachSoftware(keepFrame=false){
     swToken++;
     if(!keepFrame)still.querySelector('.software')?.remove();
     swLayer=null;swActive=false;swBusy=false;returned=null;
   }
+  function releaseWorkerURL(){
+    if(workerURL){URL.revokeObjectURL(workerURL);workerURL=null}
+  }
   function stopSoftware(){
     detachSoftware();
     worker?.terminate();worker=null;
+    releaseWorkerURL();
   }
-  function extract(image,w,h,s){
+  function extract(image){
     const scratch=document.createElement('canvas');
-    scratch.width=w;scratch.height=h;
+    scratch.width=image.naturalWidth;scratch.height=image.naturalHeight;
     const ctx=scratch.getContext('2d',{willReadFrequently:true});
-    if(!s)ctx.drawImage(image,0,0);
-    else ctx.drawImage(image,(image.naturalWidth-s)/2,(image.naturalHeight-s)/2,s,s,0,0,w,h);
-    return ctx.getImageData(0,0,w,h);
+    ctx.drawImage(image,0,0);
+    return ctx.getImageData(0,0,scratch.width,scratch.height);
   }
-  // Keep one worker across planet changes. Bitmap decoding and surface sampling
-  // are isolated from the link/gesture event loop.
-  async function startSoftware(i,keepFrame=false){
+  function createWorker(){
+    if(!standalone)return new Worker('software.js');
+    // WebKit can defer fetching a Blob worker until after its constructor returns.
+    workerURL=URL.createObjectURL(new Blob([$('orbit-worker').textContent],{type:'text/javascript'}));
+    return new Worker(workerURL);
+  }
+  function softwareFailed(id){
+    if(id!==swToken)return;
+    if(softwareBitmaps){softwareBitmaps=false;startSoftware(idx)}
+    else stopSoftware();
+  }
+  async function sendMaps(id){
+    const i=idx,size=swLayer.width;
+    const fields={id,key:atlas(i)+'|'+size,world:i,size,params:worlds[i],lowMemory};
+    try{
+      const urls=ringed(i)?[atlas(i),beltURL]:[atlas(i)];
+      const maps=await Promise.all(urls.map(url=>load(url,'high')));
+      if(id!==swToken)return;
+      if(softwareBitmaps){
+        const assets=await Promise.all(maps.map(image=>createImageBitmap(image)));
+        if(id!==swToken){assets.forEach(image=>image.close());return}
+        worker.postMessage({...fields,assets,angle:spin},assets);
+      }else{
+        const [atlas,belt]=maps.map(extract);
+        const buffers=[atlas.data.buffer];
+        if(belt)buffers.push(belt.data.buffer);
+        worker.postMessage({...fields,atlas,belt,angle:spin},buffers);
+      }
+    }catch{softwareFailed(id)}
+  }
+  function softwareMessage({data}){
+    releaseWorkerURL();
+    if(data.id!==swToken||!swLayer)return;
+    if(data.miss){sendMaps(data.id);return}
+    if(data.failed){softwareFailed(data.id);return}
+    if(!data.result)return;
+    const ctx=swLayer.getContext('2d');
+    if(!ctx){stopSoftware();return}
+    ctx.putImageData(new ImageData(data.result,swLayer.width,swLayer.height),0,0);
+    if(!swLayer.isConnected){
+      const last=still.querySelector('.software');
+      if(last)last.replaceWith(swLayer);
+      else still.appendChild(swLayer);
+    }
+    returned=data.result;swBusy=false;swActive=true;
+    if(needPaint)wake();
+  }
+  function startSoftware(i,keepFrame=false){
     showPoster(i,true);
     detachSoftware(keepFrame);
-    const id=swToken;
     if(!window.Worker||gpuReady)return;
     try{
       if(!worker){
-        worker=new Worker('software.js');
+        worker=createWorker();
         worker.onerror=stopSoftware;
-        worker.onmessage=({data})=>{
-          if(data.id!==swToken||!swLayer)return;
-          if(data.failed){
-            if(softwareBitmaps){softwareBitmaps=false;startSoftware(idx)}
-            else stopSoftware();
-            return;
-          }
-          if(data.result){
-            const ctx=swLayer.getContext('2d');
-            ctx.putImageData(new ImageData(data.result,swLayer.width,swLayer.height),0,0);
-            if(!swLayer.isConnected){
-              // Retain the last orientation while resizing or zooming.
-              const last=still.querySelector('.software');
-              if(last)last.replaceWith(swLayer);
-              else still.appendChild(swLayer);
-            }
-            returned=data.result;
-            swBusy=false;
-            if(needPaint)wake();
-          }
-        };
+        worker.onmessage=softwareMessage;
       }
       const size=softwareSize();
-      const key=atlas(i)+'|'+size;
-      const [im,ref,ring]=await Promise.all([load(atlas(i)),load(cover(i)),load(beltURL)]);
-      if(id!==swToken||i!==idx||gpuReady)return;
-      const sheet=document.createElement('canvas');
-      sheet.className='software';sheet.width=sheet.height=size;
-      swLayer=sheet;
-      const fields={id,key,world:i,size,params:worlds[i],angle:spin};
-      if(softwareBitmaps){
-        const assets=await Promise.all([im,ref,ring].map(image=>createImageBitmap(image)));
-        if(id!==swToken){assets.forEach(bitmap=>bitmap.close());return}
-        worker.postMessage({...fields,assets},assets);
-      }else{
-        const atlasImage=extract(im,im.width,im.height);
-        const rings=extract(ring,ring.width,ring.height);
-        const ground=extract(ref,size,size,ref.naturalWidth*(ringed(i) ? .4 : .625));
-        worker.postMessage({...fields,atlas:atlasImage,belt:rings,background:ground},
-          [atlasImage.data.buffer,rings.data.buffer,ground.data.buffer]);
-      }
-      swBusy=true;swActive=true;
-    }catch{
-      if(id!==swToken)return;
-      if(softwareBitmaps){softwareBitmaps=false;startSoftware(i)}
-      else stopSoftware();
-    }
+      swLayer=document.createElement('canvas');
+      swLayer.className='software';swLayer.width=swLayer.height=size;
+      // Check the worker's projection cache before decoding or copying textures.
+      swBusy=true;
+      worker.postMessage({id:swToken,key:atlas(i)+'|'+size,probe:true,angle:spin,lowMemory});
+    }catch{stopSoftware()}
   }
   function renderSoftware(now){
-    if(!worker||swBusy||!swActive)return;
-    const rate=dragging||Math.abs(velocity)>.01?31:96;
+    // A static poster consumes this update. Renderer readiness invalidates it again.
+    if(!worker||!swLayer){needPaint=false;return}
+    if(swBusy)return;
+    if(!swActive)return;
+    const rate=turning()?31:96;
     if(now-swLast<rate&&!needPaint)return;
     needPaint=false;swBusy=true;swLast=now;
     worker.postMessage({angle:spin,id:swToken,reuse:returned},returned?[returned.buffer]:[]);
     returned=null;
   }
 
-  let lastTime=0,frameID=0,lastActivity=0,slow=0;
+  let lastTime=0,frameID=0,lastActivity=0;
+  let nextTick=0,nextDraw=0,lateMs=0,stableMs=0;
+  // A deadline accumulator avoids rounding 45 ms up twice at 60 Hz.
+  const advance=(deadline,now,step)=>Math.abs(deadline-now)>step/2?now+step:deadline+step;
+  function adaptResolution(delta,interactive){
+    if(!gpuReady||paused||delta<=0||delta>250)return;
+    const budget=interactive?1000/60:1000/30;
+    if(delta>budget*1.7){
+      lateMs+=delta;stableMs=0;
+    }else{
+      lateMs=Math.max(0,lateMs-delta*.6);stableMs+=delta;
+    }
+    if(lateMs>750&&renderScale>.72){
+      renderScale=Math.max(.72,renderScale-.1);
+    }else if(stableMs>5000&&renderScale<1){
+      renderScale=Math.min(1,renderScale+.1);
+    }else return;
+    lateMs=stableMs=0;sizeGL();
+  }
   // Sample the visible disc in physical pixels, including zoom and the expanded
   // view. Reallocate only after the gesture settles, never on every pointer event.
   const pixelRadius=()=>{
     const r=focused?Math.min(screenH*.339,screenW*.325):radius;
     return r*zoomTarget*clamp(devicePixelRatio||1,1,3.5);
   };
-  const softwareSize=()=>2*Math.ceil(clamp(pixelRadius()*1.12,148,332));
+  const softwareSize=()=>2*Math.ceil(clamp(pixelRadius()*1.12,148,lowMemory?208:300));
   let resolutionTimer;
   function settleResolution(){
     clearTimeout(resolutionTimer);
@@ -190,16 +247,25 @@
       }
     },180);
   }
-  const sizeGL=()=>{
+  // Project the tilted outer ring into screen space. Keep headroom for small
+  // camera movements and grow only when the ring actually needs the full height.
+  function ringExtent(angle,tilt){
+    return 2.47*Math.hypot(Math.sin(angle),Math.cos(angle)*Math.sin(tilt));
+  }
+  function sizeGL(tall=false){
     if(!gl||gl.isContextLost())return;
-    const r=Math.round(Math.min(512,pixelRadius())*renderScale);
-    // The two rocky/ocean worlds have no rings. Allocate just the atmosphere.
-    const side=Math.round((ringed(idx)?5:3.2)*r);
-    if(r<=0||canvas.width===side&&canvas.height===side)return;
-    canvas.width=side;canvas.height=side;
-    gl.viewport(0,0,side,side);
-    needPaint=true;
-  };
+    const belt=ringed(idx),w=worlds[idx],span=belt?5:3.2;
+    const r=Math.floor(Math.min(lowMemory?360:512,pixelRadius(),maxBuffer/span)*renderScale);
+    if(r<=0)return;
+    const compact=belt&&!tall&&ringExtent(w.roll+roll,clamp(w.incline+pitch,.065,.99))<1.5;
+    const width=Math.round(span*r),height=compact?Math.round(3.2*r):width;
+    if(canvas.width===width&&canvas.height===height)return;
+    canvas.width=width;canvas.height=height;
+    canvas.style.height=compact?'64%':'';
+    canvas.style.top=compact?'18%':'';
+    gl.viewport(0,0,width,height);
+    needPaint=true;verifyDraw=true;
+  }
   function compile(type,code){
     const sh=gl.createShader(type);
     gl.shaderSource(sh,code);
@@ -208,15 +274,17 @@
     gl.deleteShader(sh);
   }
   function texture(unit,source,uniform){
+    if(Math.max(source.naturalWidth,source.naturalHeight)>maxTexture)throw Error('Texture too large');
     const t=gl.createTexture();
     gl.activeTexture(gl.TEXTURE0+unit);
     gl.bindTexture(gl.TEXTURE_2D,t);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,unit===0?gl.REPEAT:gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,unit===0?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
-    if(unit===0)gl.generateMipmap(gl.TEXTURE_2D);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    if(gl.getError()!==gl.NO_ERROR){gl.deleteTexture(t);throw Error('Texture upload failed')}
     gl.uniform1i(gl.getUniformLocation(shader,uniform),unit);
     return t;
   }
@@ -224,7 +292,8 @@
     if(!gpuReady)return;
     const v=++requested;
     const path=atlas(i);
-    load(path,'high').then(im=>{
+    const source=textures.has(path)?Promise.resolve(null):load(path,'high');
+    source.then(im=>{
       if(v!==requested||i!==idx||!gpuReady)return;
       let tex=textures.get(path);
       if(tex){
@@ -235,35 +304,48 @@
         tex=texture(0,im,'uSurface');
       }
       textures.set(path,tex);
-      if(textures.size>2){
+      if(textures.size>(lowMemory?1:2)){
         const first=textures.keys().next().value;
         gl.deleteTexture(textures.get(first));textures.delete(first);
       }
-      glID=i;needPaint=true;wake();
-    }).catch(()=>{
+      glID=i;verifyDraw=true;needPaint=true;wake();
+    },()=>{
       if(v===requested&&i===idx){
         glID=-1;
         planet.classList.remove('live');
         showPoster(i,true);
       }
+    }).catch(err=>{
+      if(v===requested&&i===idx&&gpuReady)fallback(err);
     });
+  }
+  function fallback(err){
+    if(err)console.warn('Using software planet renderer:',err.message);
+    requested++;glID=-1;gpuReady=false;mode='software';
+    planet.classList.remove('live');
+    textures.clear();
+    startSoftware(idx);wake();
   }
   const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
   async function initGL(){
     const epoch=++glEpoch;
     try{
       gl=canvas.getContext('webgl',{antialias:false,preserveDrawingBuffer:false,alpha:true,premultipliedAlpha:true,depth:false,powerPreference:'low-power'});
-      if(!gl){mode='software';startSoftware(idx);return}
+      if(!gl){fallback();return}
+      maxTexture=gl.getParameter(gl.MAX_TEXTURE_SIZE);
+      maxBuffer=Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
       sizeGL();
       const asyncCompile=gl.getExtension('KHR_parallel_shader_compile');
       const [code,belt]=await Promise.all([
-        fetch('planet.frag').then(r=>{if(!r.ok)throw new Error('No shader');return r.text()}),
+        standalone?$('orbit-shader').textContent:fetch('planet.frag').then(r=>{if(!r.ok)throw new Error('No shader');return r.text()}),
         load(beltURL)
       ]);
       if(epoch!==glEpoch)return;
       shader=gl.createProgram();
       compile(gl.VERTEX_SHADER,'attribute vec2 point;void main(){gl_Position=vec4(point,0.,1.);}');
-      compile(gl.FRAGMENT_SHADER,code);
+      const gradients=gl.getExtension('OES_standard_derivatives')&&gl.getExtension('EXT_shader_texture_lod');
+      const extensions=gradients?'#extension GL_OES_standard_derivatives : enable\n#extension GL_EXT_shader_texture_lod : enable\n#define PERIODIC_LOD 1\n':'';
+      compile(gl.FRAGMENT_SHADER,extensions+code);
       gl.bindAttribLocation(shader,0,'point');
       gl.linkProgram(shader);
       while(asyncCompile&&!gl.getProgramParameter(shader,asyncCompile.COMPLETION_STATUS_KHR)){
@@ -282,18 +364,16 @@
       }
       texture(1,belt,'uRings');
       mode='webgl';gpuReady=true;stopSoftware();sizeGL();loadSurface(idx);
-    }catch{
-      if(epoch!==glEpoch)return;
-      mode='software';gpuReady=false;planet.classList.remove('live');startSoftware(idx);
+    }catch(err){
+      if(epoch===glEpoch)fallback(err);
     }
   }
   canvas.addEventListener('webglcontextlost',e=>{
-    e.preventDefault();glEpoch++;requested++;textures.clear();mode='software';
-    gpuReady=false;glID=-1;planet.classList.remove('live');startSoftware(idx);wake();
+    e.preventDefault();glEpoch++;fallback();
   });
   canvas.addEventListener('webglcontextrestored',initGL);
   function drawPlanet(now){
-    const w=worlds[idx], ambient=mot.matches?0:Math.sin(time*.16)*.006;
+    const w=worlds[idx], ambient=paused?0:Math.sin(time*.16)*.006;
     const angle=w.roll+roll+px*.017+ambient;
     const tilt=clamp(w.incline+pitch+py*.023+ambient,.065,.99);
     if(!gpuReady||glID!==idx){
@@ -302,9 +382,10 @@
       renderSoftware(now);
       return;
     }
-    // Restrict material updates while idle. The star field and camera run independently.
-    if(!needPaint && now-renderedAt<(dragging||Math.abs(velocity)>.012?14:45))return;
-    renderedAt=now;
+    const period=1000/(turning()?60:15);
+    if(!needPaint&&(paused||(now+.5<nextDraw&&nextDraw-now<period)))return;
+    nextDraw=advance(nextDraw,now,period);
+    if(canvas.height<canvas.width&&ringExtent(angle,tilt)>1.57)sizeGL(true);
     gl.uniform2f(loc.Center,canvas.width*.5,canvas.height*.5);
     gl.uniform1f(loc.Radius,canvas.width/(ringed(idx)?5:3.2));
     gl.uniform1f(loc.Rotation,spin%1);
@@ -314,6 +395,10 @@
     gl.uniform1i(loc.World,idx);
     gl.uniform1f(loc.Clock,time);
     gl.drawArrays(gl.TRIANGLES,0,3);
+    if(verifyDraw){
+      verifyDraw=false;
+      if(gl.getError()!==gl.NO_ERROR){fallback(Error('WebGL frame failed'));return}
+    }
     if(needPaint){
       planet.classList.add('live');
       revealSurface();
@@ -332,7 +417,9 @@
     radius=planet.offsetWidth/5; baseX=planet.offsetLeft; baseY=planet.offsetTop;
     fitX=baseX; fitY=baseY;
     const dpr=Math.min(1.5,devicePixelRatio||1,Math.sqrt(2400000/(w*h)));
+    updateSky(w,h);
     for(const c of [far,front]){
+      if(!c)continue;
       c.canvas.width=screenW*dpr;c.canvas.height=screenH*dpr;
       c.setTransform(dpr,0,0,dpr,0,0);
     }
@@ -346,12 +433,13 @@
       const a=rng()*tau;
       warpStars.push({x:Math.cos(a),y:Math.sin(a),p:rng(),z:.5+rng()*.5,w:.4+rng()*1.2});
     }
-    needPaint=true;wake();
+    starsDirty=true;needPaint=true;wake();
   }
-  let nextMeteor=3.2,frontDirty=false,lastStars=-1;
+  let nextMeteor=3.2,frontDirty=false,starsDirty=true,lastStars=-1;
   function background(dt){
-    if(!needPaint&&!rockets.length&&time-lastStars<.064&&Math.abs(px-mx)+Math.abs(py-my)<.01)return;
-    lastStars=time;
+    if(!far)return;
+    if(!starsDirty&&!rockets.length&&time-lastStars<.064&&Math.abs(px-mx)+Math.abs(py-my)<.01)return;
+    starsDirty=false;lastStars=time;
     far.clearRect(0,0,screenW,screenH);
     far.fillStyle='#d7ebff';
     for(const star of stars){
@@ -367,7 +455,7 @@
       }
     }
     far.globalAlpha=1;
-    if(!mot.matches&&time>=nextMeteor){
+    if(!paused&&time>=nextMeteor){
       const speed=240+rng()*210;
       rockets.push({x:(.25+.78*rng())*screenW,y:(.05+.57*rng())*screenH,
         sx:-speed,sy:speed*(.39+rng()*.49),t:0});
@@ -385,7 +473,7 @@
     }
   }
   function burst(x,y,n=18,v=1){
-    if(mot.matches)return;
+    if(paused||!front)return;
     for(let i=0;i<n;i++){
       const a=rng()*tau, s=(26+rng()*108)*v;
       particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,size:rng()*1.5+.54,age:0,life:.42+rng()*.81});
@@ -394,7 +482,7 @@
     wake();
   }
   function trail(x,y){
-    if(mot.matches||time-lastActivity<.017)return;
+    if(!front||paused||time-lastActivity<.017)return;
     lastActivity=time; lines.push({x,y,t:time});
     if(lines.length>19)lines.shift();
     if(rng()<.61)burst(x,y,1,.28);
@@ -404,7 +492,7 @@
   const GATHER_MS=650, FADE_MS=700;
   let starlight=null;
   function beginStarlight(){
-    if(mot.matches){clearStarlight();return}
+    if(paused||!front||reducedData){clearStarlight();return}
     const {sun}=worlds[idx];
     starlight={x:-Math.cos(sun),y:-Math.sin(sun),start:performance.now(),end:null};
   }
@@ -463,8 +551,9 @@
   }
   const warpPaths=Array.from({length:18},()=>[]);
   function foreground(dt,strength,stage,now,r){
+    if(!front)return;
     const color=worlds[idx].rgb;
-    const active=(starlight||lines.length||particles.length||strength>0)&&!mot.matches;
+    const active=(starlight||lines.length||particles.length||strength>0)&&!paused;
     if(!active&&!frontDirty)return;
     front.clearRect(0,0,screenW,screenH);
     frontDirty=Boolean(active);
@@ -536,9 +625,11 @@
     if(mode==='software')startSoftware(i);
     else{
       showPoster(i);
+      if(!starting&&reducedData&&!paused)start();
       if(gpuReady){sizeGL();loadSurface(i)}
-      else if(!mot.matches)load(atlas(i),'high').catch(()=>{});
+      else if(mode==='initial'&&!paused&&starting)load(atlas(i),'high').catch(()=>{});
     }
+    $('current-world').textContent='Selected planet '+worlds[i].name;
     trigger('orbit-world',i);
     needPaint=true;
   }
@@ -546,14 +637,18 @@
   const progress=(flight,now)=>clamp((now-flight.start)/flight.duration,0,1);
   function travel(n,warp=false){
     const i=(n+worlds.length)%worlds.length;
+    const launchCharge=warp?charging:0;
     releaseCharge();
     if(i===idx&&!ride){
+      if(gpuReady&&glID!==idx)loadSurface(i);
+      if(mode==='software'&&!swLayer)startSoftware(i);
+      if(!starting&&reducedData)start();
       resetView();
       burst(fitX-radius*.58,fitY-radius*.8,22,1.6);return;
     }
     if(ride?.to===i)return;
     selectDestination(i);
-    if(mot.matches){ride=null;commit(i);wake();return}
+    if(paused){ride=null;commit(i);wake();return}
     // The picker responds and the selected map starts loading on this event.
     prepare(i,true);
     const now=performance.now();
@@ -562,27 +657,39 @@
       starlight.end=Math.min(starlight.end,now);
     }
     if(ride&&!ride.switched){
-      // More taps before the crossing just change the destination.
+      // Reversing before the crossing keeps the current view and its textures.
+      if(i===idx){
+        const t=progress(ride,now);
+        const back=1-Math.min(1,t/CROSSING)*(1-CROSSING);
+        ride.offset+=t-back;
+        ride.start=now-back*ride.duration;
+        ride.switched=true;
+      }
       ride.to=i;return;
     }
     // If interrupted on arrival, depart from the current apparent size.
     const t=ride?progress(ride,now):1;
     const rewind=(1-t)*CROSSING/(1-CROSSING);
-    const offset=ride?ride.offset+t-rewind:0;
+    const offset=ride?ride.offset+t-rewind:launchCharge*.18;
     const duration=warp?WARP_MS:SWITCH_MS;
-    ride={start:now-rewind*duration,to:i,switched:false,duration,offset,force:warp?1:.64};
+    ride={start:now-rewind*duration,to:i,switched:false,duration,offset,launchCharge,force:warp?1:.64};
     trigger('orbit-jump',warp);wake();
   }
+  let priorPose,priorSky,priorOpacity;
   function tick(now){
     frameID=0;
     if(document.hidden)return;
     const delta=lastTime?now-lastTime:16;
-    // On 90/120 Hz phones, conserve battery while the scene is at rest.
-    const interactive=dragging||ride||starlight||press?.eligible||lines.length||particles.length||Math.abs(velocity)>.01||Math.abs(full-(focused?1:0))>.001||Math.abs(zoom-zoomTarget)>.001;
-    if(!mot.matches&&!needPaint&&delta<(interactive?13:31)){wake();return}
+    const interactive=turning()||ride||starlight||press?.eligible||lines.length||particles.length||
+      Math.abs(full-(focused?1:0))>.001||Math.abs(zoom-zoomTarget)>.001;
+    const period=1000/(interactive?60:30);
+    // Pointer events change the pose, but cannot bypass pacing on 90/120/144 Hz panels.
+    if(!paused&&(!needPaint||swBusy)&&now+.5<nextTick&&nextTick-now<period){wake();return}
+    nextTick=advance(nextTick,now,period);
+    adaptResolution(delta,interactive);
     const dt=Math.min(delta,54)*.001;
     lastTime=now;
-    const quiet=mot.matches;
+    const quiet=paused;
     if(!quiet)time+=dt;
     const ease=quiet?1:1-Math.exp(-dt*5.7);
     px=mix(px,quiet?0:mx,ease);py=mix(py,quiet?0:my,ease);
@@ -597,11 +704,6 @@
       velocity*=Math.exp(-dt*2.84);
       rollVelocity*=Math.exp(-dt*3.52);
     }
-    if(delta>57&&delta<220&&gpuReady&&!quiet){
-      if(++slow>18&&renderScale>.78){
-        renderScale=Math.max(.78,renderScale*.9);sizeGL();slow=0;
-      }
-    }else if(slow>0)slow-=.1;
     if(press&&press.eligible&&!ride){
       const t=clamp((now-press.at-105)/600,0,1);
       if(t>.24&&!press.primed){press.primed=true;prepare((idx+1)%4)}
@@ -613,34 +715,43 @@
         travel(idx+1,true);
       }
     }
-    let strength=charging*.40,stage=charging*.18,shrink=1;
+    let swell=quiet?0:charging;
+    let strength=swell*.40,stage=swell*.18,shrink=1;
     if(ride){
       const t=progress(ride,now);
       if(t>=CROSSING&&!ride.switched){
-        commit(ride.to);ride.switched=true;
+        if(ride.to!==idx)commit(ride.to);
+        ride.switched=true;
       }
       shrink=t<CROSSING?1-easing(t/CROSSING):easing((t-CROSSING)/(1-CROSSING));
       stage=t+ride.offset;
-      strength=Math.pow(Math.sin(t*pi),1.42)*ride.force;
+      // Continue the charging animation from its last scale and trail phase.
+      swell=t<CROSSING?ride.launchCharge*shrink:0;
+      const wave=Math.pow(Math.sin(t*pi),1.42);
+      strength=mix(t<.5?ride.launchCharge*.40:0,ride.force,wave);
       if(t===1)ride=null;
     }
     const fieldScale=1+strength*.25;
-    sky.style.transform='translate3d('+px*7+'px,'+py*7+'px,0) scale('+fieldScale+')';
+    const skyPose='translate3d('+px*7+'px,'+py*7+'px,0) scale('+fieldScale+')';
+    if(skyPose!==priorSky){sky.style.transform=skyPose;priorSky=skyPose}
     const rFull=Math.min(screenH*.339,screenW*.325);
     const tight=small.matches && screenH>540;
     const wideRing=idx===3&&!tight;
     const safeOffset=wideRing ? .028*screenW : 0;
-    const wideScale=wideRing ? .86 : 1;
+    const wideScale=wideRing ? .805 : (idx===3 ? .93 : 1);
     fitX=mix(baseX+safeOffset,screenW*.5,full)+px*radius*.055;
     fitY=mix(baseY,screenH*.49,full)+py*radius*.042;
-    const zoomScale=zoom*(1+hover*.012+charging*.043)*mix(wideScale,rFull/radius,full);
+    const zoomScale=zoom*(1+hover*.012+swell*.043)*mix(wideScale,rFull/radius,full);
     const journey=quiet?1:.38+.62*shrink;
-    system.style.opacity=String(Math.min(1,shrink*1.25));
-    system.style.transform='translate3d('+(fitX-baseX)+'px,'+(fitY-baseY)+'px,0) scale('+zoomScale*journey+')';
+    visibleRadius=radius*zoomScale*journey;
+    const opacity=Math.min(1,shrink*1.25);
+    if(opacity!==priorOpacity){system.style.opacity=String(opacity);priorOpacity=opacity}
+    const pose='translate3d('+(fitX-baseX)+'px,'+(fitY-baseY)+'px,0) scale('+zoomScale*journey+')';
+    if(pose!==priorPose){system.style.transform=pose;priorPose=pose}
     const off=quiet?0:time;
     major.style.transform='translate(-50%,-50%) translate3d('+radius*(px*.074+.064*Math.sin(off*.12))+'px,'+radius*(py*.081+.069*Math.sin(off*.08))+'px,0) rotate('+(-4+px*6)+'deg)';
     minor.style.transform='translate(-50%,-50%) translate3d('+radius*(-px*.056-.079*Math.sin(off*.071))+'px,'+radius*(-py*.051+.094*Math.sin(off*.14))+'px,0) rotate(-18deg)';
-    background(dt);drawPlanet(now);foreground(dt,strength,stage,now,radius*zoomScale*journey);
+    background(dt);drawPlanet(now);foreground(dt,strength,stage,now,visibleRadius);
     if(!quiet||ride||press?.eligible||keyHold||dragging)wake();
   }
   function wake(){if(!frameID&&!document.hidden)frameID=requestAnimationFrame(tick)}
@@ -661,9 +772,10 @@
     needPaint=true;wake();
   }
   function magnify(value){
+    if(!starting)start();
     zoomTarget=clamp(value,.67,focused?2.2:small.matches?1.32:1.31);
     settleResolution();
-    needPaint=true;wake();
+    wake();
   }
   function immersive(on){
     focused=on;
@@ -674,6 +786,8 @@
     $('expand').setAttribute('aria-pressed',String(on));
     if(!on)zoomTarget=1;
     if(on&&scrollY>0)window.scrollTo(0,0);
+    if(!on&&$('view-controls').contains(document.activeElement))$('expand').focus({preventScroll:true});
+    resize();
     needPaint=true;wake();
   }
   const fingers=new Map();
@@ -683,7 +797,7 @@
     return Math.hypot(a.x-b.x,a.y-b.y);
   }
   target.addEventListener('pointerdown',e=>{
-    if(e.button!==0||ride||keyHold)return;
+    if(e.button!==0||ride||keyHold||fingers.size>=2||press?.kind==='button')return;
     const x=e.clientX,y=e.clientY;
     target.setPointerCapture(e.pointerId);
     fingers.set(e.pointerId,{x,y});
@@ -693,7 +807,7 @@
       beginCharge(x,y,'planet');
       shell.classList.add('is-dragging');
     }else if(fingers.size===2){
-      releaseCharge();wasPinch=true;pinch=Math.max(1,distance());initial=zoomTarget;
+      releaseCharge();velocity=rollVelocity=0;wasPinch=true;pinch=Math.max(1,distance());initial=zoomTarget;
     }
   });
   target.addEventListener('pointermove',e=>{
@@ -706,8 +820,9 @@
     releaseCharge();grabbed=true;
     const now=performance.now(),elapsed=clamp((now-previous)/1000,.008,.066);
     previous=now;
-    const u=dx/(radius*zoom);
-    const v=dy/(radius*zoom);
+    const dragRadius=Math.max(1,visibleRadius||radius*zoom);
+    const u=dx/dragRadius;
+    const v=dy/dragRadius;
     const amount=-u*.226;
     const deflect=(gpuReady && glID===idx ? -.136 : -.26)*u-v*(gpuReady ? .24 : .62);
     pitch=clamp(pitch+v*.50,.07-worlds[idx].incline,.89-worlds[idx].incline);
@@ -715,30 +830,38 @@
     roll+=deflect;
     velocity=mix(velocity,clamp(amount/elapsed,-.68,.68),.48);
     rollVelocity=mix(rollVelocity,clamp(deflect/elapsed,-1.6,1.6),.48);
-    needPaint=true;wake();
+    if(paused)needPaint=true;
+    wake();
   });
   function drop(e){
     if(!fingers.delete(e.pointerId))return;
-    if(fingers.size)return;
+    if(fingers.size){
+      const point=fingers.values().next().value;
+      if(press){press.x=point.x;press.y=point.y}
+      grabbed=false;previous=performance.now();
+      return;
+    }
     if(performance.now()-previous>90)velocity=rollVelocity=0;
     if(press&&!grabbed&&!wasPinch&&!press.fired&&e.type==='pointerup'){
       burst(e.clientX,e.clientY-shell.getBoundingClientRect().top,29,1.35);
-      if(!mot.matches){rollVelocity=.26;velocity=-.084}
+      if(!paused){rollVelocity=.26;velocity=-.084}
       trigger('orbit-note',idx+1);
     }
     releaseCharge();press=null;dragging=false;
     shell.classList.remove('is-dragging');
     if(e.pointerType==='touch')mx=my=0;
+    settleResolution();
   }
   ['pointerup','pointercancel','lostpointercapture'].forEach(type=>target.addEventListener(type,drop));
   target.addEventListener('contextmenu',e=>e.preventDefault());
   target.addEventListener('wheel',e=>{
     if(e.ctrlKey||e.metaKey||(!focused&&shell.offsetHeight>innerHeight+4))return;
     e.preventDefault();
-    magnify(zoomTarget*Math.exp(-clamp(e.deltaY,-130,130)*.0014));
+    const factor=e.deltaMode===1?16:e.deltaMode===2?screenH:1;
+    magnify(zoomTarget*Math.exp(-clamp(e.deltaY*factor,-130,130)*.0014));
   },{passive:false});
   window.addEventListener('pointermove',e=>{
-    if(mot.matches||(!dragging&&e.pointerType==='touch'))return;
+    if(paused||(!dragging&&e.pointerType==='touch'))return;
     const y=e.clientY+window.scrollY;
     mx=clamp(2*e.clientX/screenW-1,-1,1);
     my=clamp(2*y/screenH-1,-1,1);
@@ -746,18 +869,22 @@
   },{passive:true});
   document.addEventListener('pointerleave',()=>{mx=my=0});
   $('warp').addEventListener('pointerdown',e=>{
-    if(e.button||ride||dragging)return;
+    if(e.button||ride||dragging||press)return;
     $('warp').setPointerCapture(e.pointerId);
     beginCharge(e.clientX,e.clientY-45,'button');
   });
   for(const type of ['pointerup','pointercancel','lostpointercapture']){
     $('warp').addEventListener(type,e=>{
       if(press?.kind!=='button')return;
-      if(e.type==='pointerup'&&!press.fired&&performance.now()-press.at<385)travel(idx+1,true);
+      if(e.type==='pointerup'&&press.eligible&&!press.fired)travel(idx+1,true);
       releaseCharge();press=null;
     });
   }
   $('warp').addEventListener('click',e=>{if(!e.detail&&!ride)travel(idx+1,true)});
+  $('zoom-in').addEventListener('click',()=>magnify(zoomTarget+.15));
+  $('zoom-out').addEventListener('click',()=>magnify(zoomTarget-.15));
+  $('reset').addEventListener('click',resetView);
+  $('pause').addEventListener('click',()=>setPaused(!paused));
   $('expand').addEventListener('click',()=>immersive(!focused));
   $('home').addEventListener('click',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
@@ -765,11 +892,14 @@
   });
   window.addEventListener('keydown',e=>{
     if(e.metaKey||e.altKey||e.ctrlKey||dragging||e.target?.matches('input,textarea,[contenteditable]'))return;
-    if(e.code==='Space'&&!e.target?.closest('button, a')){
+    if(e.key==='Escape'){
+      immersive(false);resetView();releaseCharge();keyHold=false;return;
+    }
+    if(e.target!==document.body&&!e.target.closest('#gesture,.picker,#view-controls,#expand'))return;
+    if(e.code==='Space'&&!e.target.closest('button, a')){
       e.preventDefault();
       if(!e.repeat&&!ride){keyHold=true;beginCharge(fitX,fitY-window.scrollY,'key')}
-    }else if(e.key==='Escape'){immersive(false);resetView();releaseCharge();keyHold=false}
-    else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    }else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
       e.preventDefault();
       if(!e.repeat){
         const n=((ride?.to??idx)+(e.key==='ArrowLeft'?3:1))%4;
@@ -817,36 +947,45 @@
   window.addEventListener('blur',cancel);
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){cancel();cancelAnimationFrame(frameID);frameID=0}
-    else{lastTime=0;needPaint=true;wake()}
+    else{lastTime=nextTick=nextDraw=0;needPaint=true;wake()}
   });
-  mot.addEventListener('change',()=>{
-    if(mot.matches){
-      clearStarlight();
-      if(ride&&!ride.switched)commit(ride.to);
+  function setPaused(value){
+    paused=value;
+    $('pause').setAttribute('aria-pressed',String(paused));
+    $('pause').title=paused?'Resume motion':'Pause motion';
+    shell.classList.toggle('paused',paused);
+    if(paused){
+      cancel();clearStarlight();
+      rockets.length=particles.length=lines.length=0;
+      velocity=rollVelocity=0;
+      if(ride&&!ride.switched&&ride.to!==idx)commit(ride.to);
       ride=null;
-      if(mode==='initial'&&!starting)showPoster(idx,true);
-    }
-    needPaint=true;wake();
-  });
+      if(!starting)showPoster(idx,!reducedData);
+    }else start();
+    lastTime=nextTick=nextDraw=0;
+    starsDirty=true;needPaint=true;wake();
+  }
+  mot.addEventListener('change',()=>setPaused(mot.matches));
   window.addEventListener('resize',resize);
   if(window.ResizeObserver)new ResizeObserver(resize).observe(shell);
+  let starting=false;
+  if(paused)setPaused(true);
   beginStarlight();
   showPoster(0);
   resize();
   // Launch asset requests concurrently. Give the browser a paint before GPU setup.
-  if(!mot.matches){
+  if(!paused&&!reducedData){
     load(atlas(0),'high').catch(()=>{});
     load(beltURL).catch(()=>{});
   }
-  let starting=false;
   function start(){
     if(starting)return;
     starting=true;
     initGL();
   }
   nextFrame().then(nextFrame).then(()=>{
-    if(!mot.matches)start();
+    if(!paused&&!reducedData)start();
   });
   target.addEventListener('pointerdown',start,{once:true});
-  mot.addEventListener('change',()=>{if(!mot.matches)start()});
+
 })();

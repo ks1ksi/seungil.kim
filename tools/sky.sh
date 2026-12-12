@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Match the 66% horizontal focal point in the portrait CSS crop.
+set -euo pipefail
+src=dist/assets/hd/deep-sky.webp
+cwebp -quiet -crop 950 0 1440 1800 -resize 1152 1440 -q 87 -m 5 "$src" -o dist/assets/sky-portrait.webp
+cwebp -quiet -resize 1600 1000 -q 85 -m 5 "$src" -o dist/assets/sky-medium.webp
+cwebp -quiet -resize 800 500 -q 72 -m 5 "$src" -o dist/assets/sky-lite.webp

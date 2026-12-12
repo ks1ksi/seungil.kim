@@ -8,8 +8,20 @@
     clock.dateTime=date.toISOString();
     clock.textContent=kst.format(date)+' KST';
   }
-  updateClock();
-  setInterval(updateClock,1000);
+  let clockTimer;
+  function syncClock(){
+    const visible=!document.hidden&&clock.parentElement.getClientRects().length>0;
+    if(!visible){
+      clearInterval(clockTimer);clockTimer=null;
+    }else if(!clockTimer){
+      updateClock();
+      clockTimer=setInterval(updateClock,1000);
+    }
+  }
+  syncClock();
+  document.addEventListener('visibilitychange',syncClock);
+  if(window.ResizeObserver)new ResizeObserver(syncClock).observe(clock.parentElement);
+  else window.addEventListener('resize',syncClock);
 
   let dismiss;
   function toast(message,delay=2000){
@@ -39,7 +51,8 @@
 
   // An original, gently detuned synth pad. No audio context exists until consent.
   const button=$('sound');
-  let audio,bus,delay,enabled=false,shutdown,world=0,pads=[];
+  let audio,bus,delay,feedback,enabled=false,starting=false,shutdown,world=0;
+  const pads=[],voices=new Set();
   const roots=[73.416,65.406,82.407,61.735];
   function buildAudio(){
     audio=new (window.AudioContext||window.webkitAudioContext)();
@@ -47,9 +60,6 @@
     const filter=audio.createBiquadFilter();
     filter.type='lowpass';filter.frequency.value=1650;filter.Q.value=.23;
     bus.connect(filter);filter.connect(audio.destination);
-    delay=audio.createDelay(2);delay.delayTime.value=.483;
-    const back=audio.createGain();back.gain.value=.38;
-    delay.connect(back);back.connect(delay);back.connect(bus);
     const ratios=[1,1.5,2,3,3.004,4.5,5];
     ratios.forEach((ratio,i)=>{
       const osc=audio.createOscillator(),gain=audio.createGain();
@@ -63,6 +73,35 @@
       pads.push({osc,ratio});
     });
   }
+  // Keep the ambient pad separate from one-shots scheduled beyond suspension.
+  function play(osc,gain,start,end,echo=false){
+    const voice={osc,gain,start};
+    voices.add(voice);
+    osc.connect(gain);gain.connect(bus);
+    if(echo){
+      if(!delay){
+        delay=audio.createDelay(2);delay.delayTime.value=.483;
+        feedback=audio.createGain();feedback.gain.value=.38;
+        delay.connect(feedback);feedback.connect(delay);feedback.connect(bus);
+      }
+      gain.connect(delay);
+    }
+    osc.onended=()=>{
+      gain.disconnect();osc.disconnect();voices.delete(voice);
+    };
+    osc.start(start);osc.stop(end);
+  }
+  function clearVoices(t){
+    for(const {osc,gain,start} of voices){
+      if(start>=t){osc.stop(t);continue}
+      gain.gain.cancelScheduledValues(t);
+      gain.gain.setTargetAtTime(0,t,.005);
+      osc.stop(t+.04);
+    }
+    voices.clear();
+    delay?.disconnect();feedback?.disconnect();
+    delay=feedback=null;
+  }
   function note(i,offset=0,volume=.036){
     if(!enabled||document.hidden)return;
     const a=audio.createOscillator(),g=audio.createGain();
@@ -70,8 +109,7 @@
     a.frequency.value=roots[world]*[4,4.5,5,6,7.5,8][i%6];
     g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(volume,t+.043);
     g.gain.exponentialRampToValueAtTime(.0001,t+1.8);
-    a.connect(g);g.connect(bus);g.connect(delay);
-    a.start(t);a.stop(t+1.9);
+    play(a,g,t,t+1.9,true);
   }
   function volume(){
     if(!audio)return;
@@ -81,17 +119,23 @@
     if(loud&&audio.state==='suspended')audio.resume().catch(()=>{});
     bus.gain.cancelScheduledValues(t);
     bus.gain.setTargetAtTime(loud ? .38 : 0,t,loud ? .54 : .075);
-    if(!loud)shutdown=setTimeout(()=>{if(!enabled||document.hidden)audio.suspend().catch(()=>{})},540);
+    if(!loud){
+      clearVoices(t);
+      shutdown=setTimeout(()=>{if(!enabled||document.hidden)audio.suspend().catch(()=>{})},540);
+    }
   }
   button.addEventListener('click',async()=>{
+    if(starting)return;
     try{
       if(!audio)buildAudio();
-      if(!enabled)await audio.resume();
+      if(!enabled){starting=true;await audio.resume()}
       enabled=!enabled;volume();
       if(enabled){note(2,.03);note(3,.36);note(5,.75)}
     }catch{
       enabled=false;
       toast('Sound unavailable on this device');
+    }finally{
+      starting=false;
     }
     button.setAttribute('aria-pressed',String(enabled));
     $('sound-label').textContent=enabled?'on':'off';
@@ -105,7 +149,7 @@
     note(0,.16,.06);note(3,.48,.045);
   });
   $('shell').addEventListener('orbit-jump',e=>{
-    if(!enabled)return;
+    if(!enabled||document.hidden)return;
     const a=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
     a.frequency.setValueAtTime(68,t);
     a.frequency.exponentialRampToValueAtTime(e.detail?560:280,t+.45);
@@ -113,6 +157,6 @@
     g.gain.setValueAtTime(.0001,t);
     g.gain.exponentialRampToValueAtTime(.055,t+.27);
     g.gain.exponentialRampToValueAtTime(.0001,t+1.18);
-    a.connect(g);g.connect(bus);a.start();a.stop(t+1.3);
+    play(a,g,t,t+1.3);
   });
 })();

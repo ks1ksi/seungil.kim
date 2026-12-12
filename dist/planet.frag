@@ -21,7 +21,10 @@ float hash(vec2 p) {
     return fract((f.x+f.y)*f.z);
 }
 vec3 belt(float r){
-    return texture2D(uRings,vec2(clamp((r-1.)*.625,.0,1.),.5)).rgb;
+    if(uWorld==3)r=1.82+(r-1.82)*1.20;
+    vec3 material=texture2D(uRings,vec2(clamp((r-1.)*.625,.0,1.),.5)).rgb;
+    material.r*=smoothstep(1.09,1.18,r)*(1.-smoothstep(2.26,2.45,r));
+    return material;
 }
 void main(){
     vec2 p=(gl_FragCoord.xy-uCenter)/uRadius;
@@ -38,17 +41,17 @@ void main(){
     bool inBelt=hasRings&&rr>=1.07&&rr<2.47;
     if(!inBelt&&d>1.54){gl_FragColor=vec4(0.);return;}
     vec2 dir=vec2(-cos(uSun),sin(uSun));
-    float sunZ=uWorld==2?-.086:(isMoon?-.34:-.26);
+    float sunZ=uWorld==2?.04:(isMoon?-.34:-.15);
     vec3 sun=normalize(vec3(dir,sunZ));
     vec3 atmosphere=vec3(.22,.53,1.);
     vec3 airWhite=vec3(.81,.94,1.0);
     vec3 tint=vec3(.68,.82,1.);
     if(uWorld==1){
-        atmosphere=vec3(1.0,.32,.12);airWhite=vec3(1.0,.86,.64);tint=vec3(1.,.79,.59);
+        atmosphere=vec3(.98,.29,.075);airWhite=vec3(1.0,.85,.62);tint=vec3(1.,.69,.48);
     }else if(uWorld==2){
-        atmosphere=vec3(.1,.7,.92);airWhite=vec3(.84,.99,1.);tint=vec3(.52,.98,1.0);
+        atmosphere=vec3(.08,.62,.84);airWhite=vec3(.82,.98,1.);tint=vec3(.42,.91,1.0);
     }else if(uWorld==3){
-        atmosphere=vec3(.63,.33,1.);airWhite=vec3(1.,.86,.96);tint=vec3(.93,.66,1.);
+        atmosphere=vec3(.58,.29,.94);airWhite=vec3(1.,.86,.94);tint=vec3(.91,.62,1.);
     }
     float fall=dot(p/max(.0001,d),dir);
     float facing=pow(sat(.47+.53*fall),2.7);
@@ -64,7 +67,31 @@ void main(){
         float latitude=asin(clamp(dot(n,axis),-.99999,.99999));
         float longitude=atan(pp.x,z*c-pp.y*s);
         vec2 uv=vec2(.5+uRotation+longitude/(2.*PI),.5-latitude/PI);
-        vec3 surf=texture2D(uSurface,uv).rgb;
+        // Frame the blue vortex and ocean cyclone on the day side.
+        if(uWorld==0)uv.x-=.054;
+        if(uWorld==2)uv.x+=.135;
+        if(uWorld==3){
+            uv.x+=.077;
+            uv.y-=.047*sin((uv.y-.5)*2.*PI);
+        }
+
+#ifdef PERIODIC_LOD
+        vec2 gx=dFdx(uv),gy=dFdy(uv);
+        // A wrap at +/- pi is not a large footprint on the texture.
+        gx.x-=floor(gx.x+.5);
+        gy.x-=floor(gy.x+.5);
+        vec3 surf=texture2DGradEXT(uSurface,uv,gx,gy).rgb;
+#else
+        vec3 a=texture2D(uSurface,uv).rgb;
+        vec3 b=texture2D(uSurface,uv-vec2(step(0.,longitude),0.)).rgb;
+        vec3 surf=mix(a,b,step(1.57,abs(longitude)));
+#endif
+        if(uWorld==2)surf=mix(vec3(.863,.976,.961),surf,smoothstep(.008,.035,min(uv.y,1.-uv.y)));
+        if(uWorld==0)surf=max(vec3(0.),(surf-.5)*1.12+.5)*vec3(.94,1.02,1.04);
+        if(uWorld==3){
+            float pearl=smoothstep(.83,.98,surf.r);
+            surf=mix(surf*vec3(.88,.88,1.04),surf*vec3(1.03,1.04,.89),pearl);
+        }
         float ndl=dot(sun,n);
         float lum=dot(surf,vec3(.24,.59,.17));
         float incidence=max(0.,ndl+.02);
@@ -72,10 +99,11 @@ void main(){
         float sh=1.;
         // The same ring plane both occludes the planet and intercepts rays to the sun.
         if(hasRings){
-            float ray=-dot(n,axis)/max(.012,dot(sun,axis));
+            float slope=dot(sun,axis);
+            float ray=-dot(n,axis)*sign(slope)/max(.012,abs(slope));
             float hitR=length(n+sun*max(0.,ray));
             vec3 occluder=belt(hitR);
-            sh=1.-.72*occluder.r*smoothstep(0.,.05,ray)*smoothstep(.06,.32,dot(sun,axis));
+            sh=1.-.68*occluder.r*smoothstep(0.,.05,ray)*smoothstep(.025,.20,abs(slope));
         }
         if(isMoon){
             float b1=texture2D(uSurface,uv+vec2(.002,0.)).r;
@@ -87,20 +115,32 @@ void main(){
             col=mix(vec4(0.),vec4(rock,1.),disk);
         }else{
             float nt=pow(max(0.,ndl),.72);
-            vec3 sunLit=surf*(1.07*nt+.091*sha)*sh;
-            float ambient=.023+.066*pow(sat(-fall),3.)+.014*sha;
+            vec3 sunLit=surf*((uWorld==2?.90:1.01)*nt+.084*sha)*sh;
+            float bounce=pow(sat(-fall),3.)*smoothstep(.0,.38,d);
+            float ambient=.051+.052*bounce+.016*sha;
             vec3 night=(surf*.76+.24*tint)*ambient;
-            night+=vec3(.004,.009,.023);
+            night+=vec3(.005,.010,.020);
             float atmosphereDepth=pow(sat(1.-z),2.6);
             float airLight=pow(sat(ndl+.12),.76);
-            float glint=pow(max(.0,dot(n,normalize(sun+vec3(0.,0.,1.)))),24.);
-            vec3 haze=atmosphere*(.28*pow(sat(1.-z),1.1)*airLight+.055*sha)*sh;
+            vec3 haze=atmosphere*(.23*pow(sat(1.-z),1.1)*airLight+.044*sha)*sh;
             vec3 ground=sunLit+night+haze;
-            ground=mix(ground,airWhite,sat(atmosphereDepth*(.99*airLight+.12*sha)));
-            ground+=tint*(.022+.2*pow(sat(-fall),3.))*pow(1.-z,4.);
-            if(uWorld==2)ground+=airWhite*glint*.64*(.99-surf.r);
-            if(uWorld==1)ground+=vec3(1.,.102,.018)*pow(sat((.315-surf.r)*9.),3.)*.36;
-            ground+=airWhite*pow(1.-z,12.)*(.12+facing*.9);
+            ground=mix(ground,airWhite,sat(atmosphereDepth*(.85*airLight+.09*sha)));
+            ground+=tint*(.035+.18*bounce)*pow(1.-z,4.);
+            if(uWorld==2){
+                float water=smoothstep(.03,.18,surf.g-surf.r)*smoothstep(-.12,.06,surf.b-surf.g);
+                float glint=pow(max(.0,dot(n,normalize(sun+vec3(0.,0.,1.)))),39.);
+                ground+=airWhite*glint*.41*water;
+            }
+            if(uWorld==1){
+                // Dark basalt, red peripheral heat and sparse hotter cores.
+                float heat=sat((.36-surf.r)*6.2);
+                float core=smoothstep(.72,1.,heat);
+                ground*=vec3(.94,.89,.88);
+                ground+=vec3(.64,.078,.012)*heat*heat+vec3(.44,.42,.086)*core;
+            }
+            vec3 high=max(ground-.72,vec3(0.));
+            ground=min(ground,vec3(.72))+.28*high/(.28+high);
+            ground+=airWhite*pow(1.-z,12.)*(.105+facing*.68);
             col=mix(col,vec4(ground,1.),disk);
         }
     }
@@ -110,13 +150,14 @@ void main(){
         float ray=max(0.,-dot(pos,sun));
         float shadow=length(pos+ray*sun);
         float penumbra=smoothstep(.91,1.06,shadow);
-        float dust=hash(floor(vec2(rr*954.,atan(pp.y/s,pp.x)*1191.+uClock*1.4/pow(rr,1.5))));
+        float dust=hash(floor(vec2(rr*500.,atan(pp.y/s,pp.x)*550.+uClock*.75/pow(rr,1.5))));
+        dust=(dust-.5)*smoothstep(120.,420.,uRadius);
         float side=sat(dot(p,dir)/rr*.6+.5);
-        vec3 hue=mix(vec3(.44,.59,.79),vec3(.91,.90,.91),material.b);
-        if(uWorld==3)hue=mix(vec3(.68,.47,.61),vec3(1.,.83,.67),material.b);
-        float lum=(.26+.64*material.g+.16*dust)*(.22+.96*penumbra)*(.57+.65*side);
-        vec3 dustCol=hue*lum+tint*(.031+.014*dust+side*.043);
-        float opacity=sat(pow(material.r,.81)*(.89+.11*penumbra));
+        vec3 hue=mix(vec3(.40,.53,.74),vec3(.85,.90,1.),material.b);
+        if(uWorld==3)hue=mix(vec3(.67,.43,.53),vec3(1.,.84,.62),material.b);
+        float lum=(.28+.57*material.g+.052*dust)*(.23+.91*penumbra)*(.55+.58*side);
+        vec3 dustCol=hue*lum+tint*(.028+.007*dust+side*.039);
+        float opacity=sat(pow(material.r,.92)*(.80+.17*penumbra));
         col=vec4(mix(col.rgb,dustCol,opacity),col.a+(1.-col.a)*opacity);
     }
     if(!isMoon){
@@ -125,8 +166,9 @@ void main(){
         vec3 flare=airWhite*(1.7*exp(-radius*59.))+(atmosphere*.88+airWhite*.30)*light;
         float hor=bell((p.y-dir.y)*698.)*exp(-abs(p.x-dir.x)*7.);
         flare+=tint*(hor*.36+bell((p.y-dir.y)*132.)*.22*exp(-abs(p.x-dir.x)*6.));
-        col.rgb+=flare*fringe;
-        col.a=sat(col.a+(.9*light+hor*.32)*fringe);
+        float glow=(uWorld==2?.57:.79)*fringe;
+        col.rgb+=flare*glow;
+        col.a=sat(col.a+(.9*light+hor*.32)*glow);
     }
     // Premultiplied output preserves the fine atmosphere over the star field.
     col.rgb+=((hash(gl_FragCoord.xy)-.5)*.012)*min(col.a*68.,1.);
