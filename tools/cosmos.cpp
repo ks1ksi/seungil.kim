@@ -8,10 +8,40 @@
 #include <cstring>
 #include <cmath>
 #include <algorithm>
+#include <atomic>
+#include <thread>
+#include <system_error>
 #include <vector>
 #include <random>
 #include <string>
 using namespace std;
+
+// Only independent scanlines run concurrently. Random sequences, additive
+// stars and encoding stay ordered, and only one full map is resident at a time.
+template <typename Paint> void paintRows(int height, Paint paint) {
+  const char *limit = getenv("ORBIT_JOBS");
+  const unsigned cap = limit ? clamp(strtol(limit, nullptr, 10), 1L, 16L) : 16;
+  const unsigned jobs = clamp(thread::hardware_concurrency(), 1u, cap);
+  atomic<int> next{0};
+  auto work = [&] {
+    constexpr int batch = 4;
+    for (int first; (first = next.fetch_add(batch, memory_order_relaxed)) < height;)
+      for (int y = first; y < min(first + batch, height); ++y)
+        paint(y);
+  };
+  vector<thread> pool;
+  pool.reserve(jobs - 1);
+  try {
+    for (unsigned i = 1; i < jobs; ++i)
+      pool.emplace_back(work);
+  } catch (const system_error &) {
+    // A constrained build host can finish with the threads it already has.
+  }
+  work();
+  for (auto &worker : pool)
+    worker.join();
+}
+
 struct Col {
   double r = 0, g = 0, b = 0;
   Col operator+(Col v) const { return {r + v.r, g + v.g, b + v.b}; }
@@ -92,7 +122,23 @@ struct Img {
       i++;
     }
   }
-  void save(const char *path) const {
+  // PAM hands the exact RGBA bytes to cwebp. Compressing these temporary
+  // masters losslessly and decoding each one three times dominated the bake.
+  void master(const char *path) const {
+    auto f = fopen(path, "wb");
+    if (!f) {
+      perror(path);
+      exit(1);
+    }
+    int header = fprintf(f, "P7\nWIDTH %d\nHEIGHT %d\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", w, h);
+    size_t written = fwrite(data.data(), 1, data.size(), f);
+    if (fclose(f) || header < 0 || written != data.size()) {
+      fprintf(stderr, "Cannot write %s\n", path);
+      exit(1);
+    }
+    fprintf(stderr, "%s  %zuk\n", path, written / 1000);
+  }
+  void losslessWebP(const char *path) const {
     uint8_t *out = nullptr;
     size_t size = WebPEncodeLosslessRGBA(data.data(), w, h, 4 * w, &out);
     if (!size || !out) {
@@ -117,10 +163,7 @@ void sky() {
   int W = 2880, H = 1800;
   Img out(W, H);
   vector<double> density(W * H);
-#ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic)
-#endif
-  for (int j = 0; j < H; j++)
+  paintRows(H, [&](int j) {
     for (int i = 0; i < W; i++) {
       double u = (double)i / W, v = (double)j / H;
       double x = (u - .675) * 1.6, y = (v - .53);
@@ -156,6 +199,7 @@ void sky() {
       col += Col{.85, .87, 1} * ((1.6 + 6 * starcloud) * rnd(i, j));
       out.pix(i, j, col);
     }
+  });
   mt19937 gen(341241);
   auto r = [&]() { return gen() * (1. / 4294967296.); };
   auto star = [&](double x, double y, double k, double sz, double spikes) {
@@ -206,7 +250,7 @@ void sky() {
                                                   {.67, .71}})
     star(x * W, y * H, 385, 2.85, .42);
   // Keep the intermediates lossless. Encode each delivery size only once.
-  out.save("dist/assets/sky-source.webp");
+  out.master("dist/assets/sky-source.pam");
 }
 void swirl(double &x, double &y, double x0, double y0, double radius, double power, double aspect = 1.) {
   double u = x - x0;
@@ -221,8 +265,23 @@ void swirl(double &x, double &y, double x0, double y0, double radius, double pow
 struct Vortex {
   double x, y, r, s, aspect;
 };
-vector<Vortex> eddies;
-Col bands(double x, double y, int k) {
+// swirl() rotates within a circle of radius sqrt(7.5)*r in scaled space.
+// Each possible hit extends the interval reachable by later vortices.
+// Keep the original order and round the bound outwards.
+vector<Vortex> reachable(const vector<Vortex> &eddies, double y) {
+  vector<Vortex> row;
+  double lo = y, hi = y;
+  for (const auto &v : eddies) {
+    double dy = 2.74 * v.r / v.aspect;
+    if (v.y - dy > hi || v.y + dy < lo)
+      continue;
+    row.push_back(v);
+    lo = min(lo, v.y - dy);
+    hi = max(hi, v.y + dy);
+  }
+  return row;
+}
+Col bands(double x, double y, int k, const vector<Vortex> &eddies) {
   double x0 = x, y0 = y;
   x += .008 * sin(35 * y + .5) + .0018 * cos(115 * y + 3) * cos(6.283185307179586 * x);
   double n = field(x, y, 8, 7), t = field(x, y + 39.32, 16, 7);
@@ -289,27 +348,24 @@ Col rock(double x, double y, bool sea) {
 void mapgen(int k, const char *name) {
   mt19937 gen(274735 + k * 5);
   auto r = [&]() { return gen() * (1. / 4294967296.); };
-  eddies = {{.47, .404, .025, -4.6, 2.7}, {.62, .54, .030, 4.7, 2.3},  {.36, .63, .027, 4.2, 3.45},
-            {.25, .43, .039, 5.4, 3.1},   {.34, .291, .032, 5.8, 3.2}, {.32, .52, .019, 5., 2.5}};
+  vector<Vortex> eddies = {
+      {.47, .404, .025, -4.6, 2.7}, {.62, .54, .030, 4.7, 2.3},  {.36, .63, .027, 4.2, 3.45},
+      {.25, .43, .039, 5.4, 3.1},   {.34, .291, .032, 5.8, 3.2}, {.32, .52, .019, 5., 2.5}};
   for (int i = 0; i < 115; i++)
     eddies.push_back({r(), r() * .88 + .06, .003 + r() * .019, (r() - .5) * 8., 1.7 + r() * 1.35});
   constexpr int W = 4096, H = 2048;
   Img out(W, H);
-#ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic)
-#endif
-  for (int j = 0; j < H; j++)
+  const bool gas = k == 0 || k == 3;
+  paintRows(H, [&](int j) {
+    double y = (j + .5) / H;
+    const auto row = gas ? reachable(eddies, y) : vector<Vortex>{};
     for (int i = 0; i < W; i++) {
-      double x = (i + .5) / W, y = (j + .5) / H;
-      Col c;
-      if (k == 0 || k == 3)
-        c = bands(x, y, k == 3);
-      else
-        c = rock(x, y, k == 2);
-      out.pix(i, j, c);
+      double x = (i + .5) / W;
+      out.pix(i, j, gas ? bands(x, y, k == 3, row) : rock(x, y, k == 2));
     }
-  const string path = string("dist/assets/") + name + "-source.webp";
-  out.save(path.c_str());
+  });
+  const string path = string("dist/assets/") + name + "-source.pam";
+  out.master(path.c_str());
 }
 void belt() {
   // Optical depth, albedo and dust colour are independent.
@@ -346,7 +402,7 @@ void belt() {
       o.pix(i, j, {d * 255, glow * 255, (.45 + f * .45 + dust * .213) * 255});
   }
   // Cross-channel chroma subsampling changes optical depth even at quality 100.
-  o.save("dist/assets/rings.webp");
+  o.losslessWebP("dist/assets/rings.webp");
 }
 int main(int argc, char **argv) {
   if (argc == 1 || !strcmp(argv[1], "sky"))

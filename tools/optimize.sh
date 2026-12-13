@@ -12,4 +12,4 @@ for p in caelum ember pelagos vesper; do
   cp "$src/$p-detail.webp" "dist/assets/detail/$p.webp"
   cp "$stills/$p-preview.webp" "source/preview/$p.webp"
 done
-bash tools/sky.sh "$src/sky-source.webp"
+bash tools/sky.sh "$src/sky-source.pam"

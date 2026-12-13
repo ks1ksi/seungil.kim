@@ -13,7 +13,7 @@ const vertexSource = `
     attribute vec2 point;
     uniform vec2 uCenter, uResolution;
     uniform float uRadius, uRoll, uIncline;
-    uniform int uWorld;
+    const int uWorld = ORBIT_WORLD;
     const float halfStep = 3.14159265359 / ${sides}.0;
     float support(vec2 n, float tilt) {
       if (uWorld == 1 || uWorld == 2) return 1.54;
@@ -64,9 +64,12 @@ export function createGlobe(canvas) {
     ...gl.getParameter(gl.MAX_VIEWPORT_DIMS)
   );
   const limits = limitsFor(maxBuffer, lowMemory);
-  const locations = {},
+  const programs = new Map(),
     textures = new Map();
-  let program,
+  let locations,
+    fragment,
+    extensions,
+    asyncCompile,
     vertices,
     rings,
     disposed = false,
@@ -76,20 +79,15 @@ export function createGlobe(canvas) {
     priorWorld;
   let activePath;
 
-  async function initialize(code, belt) {
+  function initialize(code, belt) {
     if (disposed) return;
-    const asyncCompile = gl.getExtension('KHR_parallel_shader_compile');
+    asyncCompile = gl.getExtension('KHR_parallel_shader_compile');
     const gradients =
       gl.getExtension('OES_standard_derivatives') && gl.getExtension('EXT_shader_texture_lod');
-    const extensions = gradients
+    extensions = gradients
       ? '#extension GL_OES_standard_derivatives : enable\n#extension GL_EXT_shader_texture_lod : enable\n#define PERIODIC_LOD 1\n'
       : '';
-    program = createProgram(gl, vertexSource, extensions + code, ['point']);
-    while (asyncCompile && !gl.getProgramParameter(program, asyncCompile.COMPLETION_STATUS_KHR)) {
-      await nextFrame();
-      if (disposed) return;
-    }
-    useProgram(gl, program);
+    fragment = code;
     const fan = new Float32Array((sides + 2) * 2);
     for (let i = 0; i <= sides; i++) {
       const radians = (tau * i) / sides;
@@ -99,22 +97,47 @@ export function createGlobe(canvas) {
     vertices = staticBuffer(gl, fan);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    for (const key of [
-      'Center',
-      'Resolution',
-      'Radius',
-      'Rotation',
-      'Incline',
-      'Roll',
-      'Sun',
-      'World',
-      'Clock',
-    ]) {
-      locations[key] = gl.getUniformLocation(program, 'u' + key);
-    }
-    gl.uniform1i(gl.getUniformLocation(program, 'uSurface'), 0);
-    gl.uniform1i(gl.getUniformLocation(program, 'uRings'), 1);
     rings = texture(gl, 1, belt);
+  }
+
+  // Compile only the requested world. A constant lets the driver remove
+  // unrelated materials, shadow lookups and noise from every fragment.
+  async function prepare(world) {
+    let entry = programs.get(world);
+    if (!entry) {
+      const define = '#define ORBIT_WORLD ' + world + '\n';
+      const program = createProgram(gl, define + vertexSource, extensions + define + fragment, ['point']);
+      entry = { program, ready: waitForLink(program) };
+      programs.set(world, entry);
+    }
+    return entry.ready;
+  }
+
+  async function waitForLink(program) {
+    while (
+      !disposed &&
+      asyncCompile &&
+      !gl.getProgramParameter(program, asyncCompile.COMPLETION_STATUS_KHR)
+    )
+      await nextFrame();
+  }
+
+  function activate(world) {
+    const entry = programs.get(world);
+    const { program } = entry;
+    if (!entry.locations) {
+      useProgram(gl, program);
+      const uniforms = {};
+      for (const key of ['Center', 'Resolution', 'Radius', 'Rotation', 'Incline', 'Roll', 'Sun', 'Clock'])
+        uniforms[key] = gl.getUniformLocation(program, 'u' + key);
+      gl.uniform1i(gl.getUniformLocation(program, 'uSurface'), 0);
+      gl.uniform1i(gl.getUniformLocation(program, 'uRings'), 1);
+      entry.locations = uniforms;
+    } else gl.useProgram(program);
+    locations = entry.locations;
+    priorWorld = world;
+    // Uniforms are program-local even when both worlds share a viewport.
+    plan = null;
   }
 
   function useMap(path, image) {
@@ -179,10 +202,7 @@ export function createGlobe(canvas) {
 
   function draw(view, scale, replan) {
     const changed = priorWorld !== view.world;
-    if (changed) {
-      gl.uniform1i(locations.World, view.world);
-      priorWorld = view.world;
-    }
+    if (changed) activate(view.world);
     if (
       changed ||
       replan ||
@@ -221,13 +241,14 @@ export function createGlobe(canvas) {
     disposed = true;
     if (!gl.isContextLost()) {
       gl.useProgram(null);
-      if (program) gl.deleteProgram(program);
+      for (const { program } of programs.values()) gl.deleteProgram(program);
       if (vertices) gl.deleteBuffer(vertices);
       if (rings) gl.deleteTexture(rings);
       for (const record of textures.values()) gl.deleteTexture(record.texture);
       canvas.width = canvas.height = 1;
     }
+    programs.clear();
     textures.clear();
   }
-  return { maxTexture, initialize, useMap, has: (path) => textures.has(path), draw, dispose };
+  return { maxTexture, initialize, prepare, useMap, has: (path) => textures.has(path), draw, dispose };
 }

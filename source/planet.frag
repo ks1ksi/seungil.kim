@@ -12,7 +12,12 @@ uniform float uRotation;
 uniform float uIncline;
 uniform float uRoll;
 uniform float uSun;
+#ifdef ORBIT_WORLD
+const int uWorld = ORBIT_WORLD;
+#else
+// The offline artwork renderer uses a single program for all worlds and the moon.
 uniform int uWorld;
+#endif
 uniform float uClock;
 
 const float PI = 3.14159265359;

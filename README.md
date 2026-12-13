@@ -38,7 +38,9 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 | 화면 잘라내기, 해상도 조절, WebGL 호출 | `source/scene/projection.js`, `globe.js`, `gl.js` |
 | 표면, 대기, 반사광, 고리, 그림자 | [source/planet.frag](source/planet.frag) |
 | 별과 유성, 워프, 포인터 잔상 | `source/scene/stars.js`, `effects.js` |
-| 소프트웨어 렌더링 | `source/scene/worker-client.js`, [source/software.js](source/software.js) |
+| 워커 선택, 확대 전환, 프레임 전송 | `source/scene/worker-client.js`, `worker-layer.js` |
+| 소프트웨어 투영, 텍스처 필터, 크기 제한 | [source/software.js](source/software.js), `source/software/{projection,sampling,limits}.js` |
+| 소프트웨어 픽셀 처리 | [raster.cpp](source/software/raster.cpp), [kernel.js](source/software/kernel.js), [JS 참조 구현](source/software/raster.js) |
 | 시계, 이메일 복사, 알림 | [source/interface.js](source/interface.js) |
 | 재생 상태와 음량, 행성별 악보, 합성 | `source/sound.js`, `source/audio/score.js`, `source/audio/mix.js` |
 | 로고, 파비콘, 공유 카드 | `dist/mark.svg`, `dist/favicon.svg`, `tools/card.mjs` |
@@ -50,12 +52,30 @@ JS, CSS, HTML, 셰이더를 고친 뒤 `npm run build`로 배포 파일을 다�
 
 첫 화면은 작은 인라인 미리보기를 사용합니다. 자바스크립트가 꺼져 있으면 커버 이미지와 일반 링크를 제공합니다. 실행 중에는 다음과 같이 동작합니다.
 
-1. WebGL에서 행성과 고리의 바깥쪽을 감싸는 다각형을 그립니다. 확대 시 화면 밖에 있는 부분을 잘라내고, 워프처럼 행성이 작아지는 동안에는 전체 윤곽을 유지합니다. 경계 픽셀은 원판이 덮는 면적에 따라 혼합합니다.
+1. WebGL에서 행성과 고리의 바깥쪽을 감싸는 다각형을 그립니다. 확대 시 화면 밖에 있는 부분을 잘라내고, 워프처럼 행성이 작아지는 동안에는 전체 윤곽을 유지합니다. 포인터가 움직일 수 있는 범위까지 포함해 버퍼 크기를 계산합니다. 경계 픽셀은 원판이 덮는 면적에 따라 혼합합니다.
 2. 표면은 1024×512, 2048×1024, 4096×2048 중에서 고릅니다. 화면상의 반지름, 픽셀 밀도, 최대 텍스처 크기와 메모리를 반영합니다. 데이터 절약 모드와 2G 연결에서는 첫 조작까지 큰 다운로드를 미룹니다. 고화질 이미지가 실패하면 사용 중인 지도를 유지하거나 작은 지도를 시도합니다.
 3. 별은 GPU에 한 번 올려 둔 정점 버퍼를 한 번의 `drawArrays`로 그립니다. 메모리가 작거나 WebGL을 사용할 수 없으면 별을 한 장에 그리고 위치만 바꿉니다.
 4. 드래그 중에는 화면 갱신에 맞춰 한 프레임에 한 번 제출합니다. 자동 회전의 목표는 초당 15회입니다. 느린 프레임이 이어지면 조작과 자동 회전의 해상도를 각각 조절합니다. 정지 화면은 기기 한도 안에서 원래 해상도로 복원합니다. 숨긴 문서에서는 프레임을 예약하지 않습니다.
 5. GPU 기본 예산은 720만 픽셀, 저메모리 예산은 270만 픽셀입니다. 텍스처와 브라우저 합성 메모리는 별도입니다. 일반 환경에서는 고성능 GPU를 요청하며 최종 선택은 브라우저와 운영체제가 합니다.
-6. WebGL 초기화 실패나 컨텍스트 손실 시 워커가 표면과 조명을 계산합니다. 고리와 대기는 커버를 사용합니다. 한 번에 한 프레임만 요청하며 픽셀 버퍼를 재사용합니다. 드래그는 최대 초당 60회, 저메모리 환경은 30회, 자동 회전은 10회입니다. 워커도 사용할 수 없으면 커버와 링크를 유지합니다.
+6. WebGL 초기화 실패나 컨텍스트 손실 시 워커가 표면과 조명을 계산합니다. 고리와 대기는 커버를 사용합니다. 한 번에 한 프레임만 요청하며 픽셀 버퍼를 재사용합니다. 드래그 중 SIMD 경로는 화면 갱신에 맞추고 JS 경로는 초당 60회, 저메모리 환경은 30회를 상한으로 둡니다. 자동 회전은 초당 10회를 목표로 합니다. 워커도 사용할 수 없으면 커버와 링크를 유지합니다.
+
+### GPU와 C++의 역할
+
+- **WebGL**은 JS가 카메라와 입력을 갱신하고 GPU가 GLSL로 표면과 대기를 그립니다. 행성 번호를 컴파일할 때 상수로 넣어 다른 행성의 재질 계산을 제거할 수 있게 합니다. 워프 중 다음 행성의 셰이더를 준비하고, 사용한 프로그램은 컨텍스트당 최대 4개까지 보관합니다. 이 경로에서는 온라인 페이지가 워커나 Wasm 코드를 다운로드하지 않습니다.
+- **WebGL을 쓸 수 없는 경우** 전용 워커가 투영과 조명을 미리 계산합니다. C++에서 컴파일한 WebAssembly SIMD가 텍스처 축소와 프레임당 픽셀 연산을 4개씩 처리합니다. 모듈은 `dist/software.js`에 포함되며 별도의 요청이나 공유 메모리가 필요 없습니다. 실행이 차단되거나 메모리 할당이 실패하면 JS로 전환합니다. 실행 중 오류가 나도 같은 프레임을 JS로 다시 그립니다.
+- **확대** 시 기본 원판은 최대 600px, 저메모리에서는 416px입니다. SIMD를 쓸 수 있고 저메모리 모드가 아닐 때, 확대 목표가 1.05배를 넘고 목표 반지름이 620px 이상이면 별도 워커가 2048×1024 지도와 896px 원판을 준비합니다. 기본 화면은 그동안 계속 움직입니다. 전환 후에는 한 워커만 프레임을 처리합니다. 확대를 풀거나 이미지 로드가 실패하거나 프레임 응답이 연속 4번 16.7ms를 넘으면 기본 워커로 돌아갑니다.
+- **빌드용 C++**인 `tools/cosmos.cpp`는 배포용 이미지를 만드는 별도 프로그램입니다. 방문자에게는 생성한 이미지가 전달됩니다.
+
+### SIMD 모듈 다시 빌드하기
+
+일반 빌드는 저장소의 `source/software/raster.wasm`을 사용합니다. `raster.cpp`나 컴파일 옵션을 수정했다면 Wasm SIMD를 지원하는 clang++와 wasm-ld로 모듈을 갱신하고 원본과 함께 커밋합니다. 아래 명령은 wasi-sdk 35.0에서 확인했습니다. `WASM_CXX`에 컴파일러 경로를 직접 지정할 수도 있습니다.
+
+```sh
+WASI_SDK_PATH=/path/to/wasi-sdk npm run build:wasm
+npm test
+```
+
+`tools/wasm.mjs`는 C++ 소스와 컴파일 옵션의 SHA-256을 모듈에 기록합니다. 빌드는 이 값과 내보내기 목록을 검사합니다. 외부 런타임 의존성은 없으며 Wasm 선형 메모리 상한은 인스턴스당 24MiB입니다.
 
 ## 사운드
 
@@ -72,32 +92,35 @@ npm run test:all
 
 | 명령 | 확인하는 내용 |
 | --- | --- |
-| `npm test` | 배포 파일 동기화, 링크, 이미지 크기, 초기 용량, 회전과 전환, 무작위 투영 6,000건, 음표 경계 |
+| `npm test` | 배포 파일 동기화, 링크, 이미지 크기, 초기 용량, 회전과 전환, 무작위 투영 6,000건, SIMD와 JS의 색상 일치, 워커 오류 복구, 음표 경계 |
 | `npm run test:browser` | 사운드와 입력, 터치, GPU 손실과 복구, 저속 연결, 이미지 실패, 스크립트 비활성화, 오프라인 실행, 120Hz 프레임과 240Hz 입력 모의 실험 |
 | `npm run test:audio` | 스피커 출력 없이 44.1kHz와 48kHz 합성, 피크, 스테레오, 빠른 전환, 지원되는 엔진의 시간별 음량과 정지 |
 | `npm run test:edges` | 각 셰이더를 가로·세로 3배로 그린 기준 화면과 비교한 윤곽선 RGBA 오차 |
 | `npm run test:layout` | 48개 화면 크기, 글자 크기 100·150·200%, 일반·몰입 보기에서 잘림, 겹침, 클릭 위치 |
 | `npm run bench` | 대기, 드래그, 관성 종료, 정지 확대, 확대 후 드래그에서 그리기 횟수와 간격, 프레임 콜백 비용, 내부 해상도 |
+| `npm run bench:worker` | 워커의 첫 투영 및 프레임 왕복 시간, 실제 SIMD 사용 여부 |
 
 아래 예시는 기존 커밋의 배포 산출물과 현재 빌드를 같은 벤치마크로 비교합니다. 이전 셰이더에도 현재와 같은 지도를 넣어 테두리 오차를 계산합니다.
 
 ```sh
 baseline="$(mktemp -d)"
-git archive 4eb6bef dist | tar -x -C "$baseline"
+git archive e0554d7 dist | tar -x -C "$baseline"
 export ENGINES=chromium,webkit,firefox
 RUNS=3 node tools/bench.mjs "$baseline/dist" dist > "$baseline/frames.jsonl"
 node tools/edge-check.mjs "$baseline/dist/planet.frag"
 NO_GL=1 node tools/bench.mjs "$baseline/dist" dist
 GPU_TIMER=1 node tools/bench.mjs "$baseline/dist" dist
+RUNS=4 SAMPLES=100 node tools/worker-bench.mjs "$baseline/dist" dist
+SIZES=896 RUNS=3 node tools/worker-bench.mjs dist
 ```
 
 Apple Silicon에서는 `ENGINES=metal`로 전체 Chromium의 ANGLE Metal 경로도 실행할 수 있습니다. 설치된 Google Chrome에서 확인하려면 `ENGINES=chrome`을 사용합니다. 결과의 `gpu` 필드에서 실제 경로를 확인합니다. 같은 기기에서 다른 무거운 작업을 멈추고 두 버전을 여러 번 측정합니다. 실행 순서는 회차마다 반대로 바뀝니다. 제출 횟수와 브라우저의 실제 화면 표시 횟수는 다를 수 있습니다. 모바일 크기의 창은 실기기 검사를 보완합니다.
 
 `GPU_TIMER=1`은 `EXT_disjoint_timer_query`를 지원하는 환경에서 행성 그리기 명령의 GPU 실행 시간과 표본 수를 `gpuTime`에 기록합니다. 이 옵션은 타이머 조회 자체가 프레임 간격에 영향을 줄 수 있어 일반 측정과 분리합니다. 정지 확대는 `zoom`, 확대 후 자동 회전은 `zoomIdle`, 확대 후 직접 회전은 `zoomDrag`입니다.
 
-## 이미지 재생성
+워커 측정은 첫 번째 빌드에서 읽은 같은 지도를 모든 워커에 전달합니다. 600px와 416px에서 각 행성을 20번 예열한 뒤 프레임 제한 없이 한 장씩 순차적으로 요청합니다. 시스템 부하의 영향을 줄이기 위해 각 프레임마다 빌드 순서를 뒤집습니다. `meanMs`에는 워커로의 전송과 결과 반환이 포함됩니다. 지도 디코딩, 첫 투영과 화면 합성은 제외합니다. `projectionMs`는 첫 투영과 첫 프레임의 왕복 시간입니다. 896px는 새 버전에서만 지원합니다.
 
-C++는 빌드할 때 절차적으로 행성 표면과 우주 배경을 그리는 도구입니다. 브라우저에서는 미리 만든 WebP를 읽어 WebGL 셰이더 또는 JS 워커가 매 프레임 화면을 만듭니다.
+## 이미지 재생성
 
 전체 재생성에는 C++17 컴파일러, libwebp 헤더와 라이브러리, `cwebp`, npm 의존성과 Playwright Chromium이 필요합니다. macOS Homebrew에서는 `brew install webp`로 준비할 수 있습니다. 라이브러리 경로가 다르면 `WEBP_PREFIX`를 지정합니다.
 
@@ -105,7 +128,9 @@ C++는 빌드할 때 절차적으로 행성 표면과 우주 배경을 그리는
 bash tools/bake.sh
 ```
 
-임시 폴더에서 무손실 원본을 만든 뒤 각 해상도로 한 번씩 인코딩합니다. `tools/poster.mjs`는 사이트와 같은 셰이더와 행성 설정으로 커버, 축소판과 미리보기를 그립니다. 공유 카드와 정적 검사를 마친 결과만 복사합니다. 공유 카드만 바꾸려면 `bash tools/card.sh`를 실행합니다.
+임시 폴더에 RGBA 원본을 PAM으로 저장하고 각 해상도로 한 번씩 인코딩합니다. 원본에만 임시 공간 약 148MiB가 필요합니다. 독립적인 행은 최대 16개 스레드로 계산하고 동시에 최대 4개의 인코더를 실행합니다. 빌드 호스트의 자원이 제한적이면 `ORBIT_JOBS=1 bash tools/bake.sh`로 계산 스레드와 동시 인코더 수를 줄입니다. 각 인코더 자체의 멀티스레딩은 유지됩니다.
+
+`tools/poster.mjs`는 사이트와 같은 셰이더와 행성 설정으로 커버, 축소판과 미리보기를 그립니다. 공유 카드와 정적 검사를 마친 결과만 복사합니다. 공유 카드만 바꾸려면 `bash tools/card.sh`를 실행합니다.
 
 ## 배포
 

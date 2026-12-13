@@ -169,3 +169,33 @@ test('pausing while zoomed restores detail without forgetting the last sustainab
   p.reset();
   assert.equal(paint(1342, true), 1);
 });
+
+test('one zoom buffer covers every pointer extreme without sacrificing physical resolution', () => {
+  // 1440 x 900 at DPR 2, 2.2x immersive. Layout rounds the anchor and diameter.
+  const radius = 900 * 0.339 * 2.2;
+  const driftX = desktop.radius * 0.055,
+    driftY = desktop.radius * 0.042;
+  const view = {
+    ...desktop,
+    x: 720 + driftX,
+    y: 441 + driftY,
+    width: 1440 + 2 * driftX,
+    height: 900 + 2 * driftY,
+    radius,
+    pixelRadius: radius * 2,
+  };
+  const p = planProjection(view, retina);
+  assert.equal(p.radius, 1342);
+  assert(p.width * p.height < 5600000);
+  for (const h of [-1, 1])
+    for (const v of [-1, 1])
+      for (const scale of [1, 1.012, 1.055]) {
+        const x = 720 + h * driftX,
+          y = 441 + v * driftY;
+        const pixels = p.radius / (radius * scale);
+        assert(p.cx - x * pixels >= 2);
+        assert(p.width - p.cx - (1440 - x) * pixels >= 2);
+        assert(p.cy - (900 - y) * pixels >= 2);
+        assert(p.height - p.cy - y * pixels >= 2);
+      }
+});

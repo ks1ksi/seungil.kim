@@ -74,11 +74,12 @@ function measure({ index, world }) {
 async function check(browser, path) {
   const page = await browser.newPage();
   try {
-    await page.evaluate(setup, await readFile(path, 'utf8'));
-    await page.evaluate((args) => window.upload(args), [1, rings]);
+    const fragment = await readFile(path, 'utf8');
     let error = 0,
       pixels = 0;
     for (const [index, world] of worlds.entries()) {
+      await page.evaluate(setup, '#define ORBIT_WORLD ' + index + '\n' + fragment);
+      await page.evaluate((args) => window.upload(args), [1, rings]);
       await page.evaluate((args) => window.upload(args), [0, await webp('hd/' + world.key)]);
       const result = await page.evaluate(measure, { index, world });
       error += result.error;

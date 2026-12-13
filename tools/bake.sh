@@ -16,7 +16,7 @@ prefix=${WEBP_PREFIX:-}
 if [[ -z "$prefix" ]] && command -v brew >/dev/null; then
   prefix="$(brew --prefix webp)"
 fi
-flags=(-std=c++17 -O3 -ffp-contract=off)
+flags=(-std=c++17 -O3 -ffp-contract=off -pthread)
 if [[ -n "$prefix" ]]; then flags+=("-I$prefix/include" "-L$prefix/lib"); fi
 "${CXX:-c++}" "${flags[@]}" tools/cosmos.cpp -lwebp -o "$work/cosmos"
 (cd "$work" && ./cosmos)

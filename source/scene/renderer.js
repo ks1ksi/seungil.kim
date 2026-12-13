@@ -7,7 +7,7 @@ import { atlasTier, constrainedScale, createPacer, idleInterval as period } from
 
 // Own all transitions between the inline preview, poster, worker and WebGL.
 // Both the GL context and the requested map can change while an image decodes.
-export function createRenderer({ wake, reveal, desiredRadius, isPaused }) {
+export function createRenderer({ wake, reveal, desiredRadius, isPaused, isZoomed }) {
   const canvas = $('globe'),
     planet = $('planet'),
     still = $('still');
@@ -45,7 +45,10 @@ export function createRenderer({ wake, reveal, desiredRadius, isPaused }) {
     const id = ++requested;
     const path = atlas(i, level);
     try {
-      const image = globe.has(path) ? null : await load(path, live === i ? 'low' : 'high');
+      const [image] = await Promise.all([
+        globe.has(path) ? null : load(path, live === i ? 'low' : 'high'),
+        globe.prepare(i),
+      ]);
       if (id !== requested || idx !== i || mode !== 'webgl') return;
       globe.useMap(path, image);
       live = i;
@@ -75,6 +78,8 @@ export function createRenderer({ wake, reveal, desiredRadius, isPaused }) {
   function prepare(i, selected = false) {
     if (i === idx || (!selected && lowMemory)) return;
     const priority = selected ? 'high' : 'low';
+    // Link during the flight. The actual switch awaits this same program.
+    if (selected && mode === 'webgl') globe.prepare(i).catch(() => {});
     if (mode === 'software' || (isPaused() && mode === 'initial' && !reducedData))
       load(cover(i), priority).catch(() => {});
     if (mode === 'webgl' || (mode === 'initial' && !isPaused() && (starting || selected))) {
@@ -93,7 +98,7 @@ export function createRenderer({ wake, reveal, desiredRadius, isPaused }) {
     planet.classList.remove('live');
     still.style.transform = 'translateY(-50%)';
     showPoster(i, mode === 'software' || (mode === 'initial' && isPaused() && !reducedData));
-    if (mode === 'software') software.select(i, desiredRadius(), spin);
+    if (mode === 'software') software.select(i, desiredRadius(), spin, isZoomed());
     else if (mode === 'webgl') {
       if (software.ready) software.stop();
       surface(i);
@@ -123,7 +128,7 @@ export function createRenderer({ wake, reveal, desiredRadius, isPaused }) {
     live = -1;
     planet.classList.remove('live');
     showPoster(idx, true);
-    software.select(idx, desiredRadius(), angle);
+    software.select(idx, desiredRadius(), angle, isZoomed());
     invalidate();
   }
 
@@ -147,8 +152,7 @@ export function createRenderer({ wake, reveal, desiredRadius, isPaused }) {
       load(atlas(idx, tier()), 'high').catch(() => {});
       const [code, belt] = await Promise.all([shader, load(beltURL)]);
       if (epoch !== generation) return;
-      await candidate.initialize(code, belt);
-      if (epoch !== generation) return;
+      candidate.initialize(code, belt);
       mode = 'webgl';
       replan = true;
       surface(idx);
@@ -179,7 +183,7 @@ export function createRenderer({ wake, reveal, desiredRadius, isPaused }) {
         }
         replan = true;
         invalidate();
-      } else if (mode === 'software') software.resize(desiredRadius());
+      } else if (mode === 'software') software.resize(desiredRadius(), isZoomed());
     }, 175);
   }
   function resetTiming(keepQuality = false) {

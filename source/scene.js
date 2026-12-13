@@ -68,6 +68,7 @@ const renderer = createRenderer({
   reveal: effects.revealSurface,
   desiredRadius: pixelRadius,
   isPaused: () => view.paused,
+  isZoomed: () => view.zoomTarget > 1.05,
 });
 const { prepare, settle: settleResolution, start } = renderer;
 const gestures = createGestures({
@@ -245,10 +246,14 @@ function tick(now) {
   const wideRing = view.idx === 3 && !tight;
   const safeOffset = wideRing ? 0.028 * view.screenW : 0;
   const wideScale = wideRing ? 0.805 : view.idx === 3 ? 0.93 : 1;
-  view.fitX = mix(baseX + safeOffset, view.screenW * 0.5, full) + px * view.radius * 0.055;
-  view.fitY = mix(baseY, view.screenH * 0.49, full) + py * view.radius * 0.042;
-  const zoomScale =
-    view.zoom * (1 + hover * 0.012 + swell * 0.043) * mix(wideScale, rFull / view.radius, full);
+  const anchorX = mix(baseX + safeOffset, view.screenW * 0.5, full);
+  const anchorY = mix(baseY, view.screenH * 0.49, full);
+  const driftX = view.radius * 0.055,
+    driftY = view.radius * 0.042;
+  view.fitX = anchorX + px * driftX;
+  view.fitY = anchorY + py * driftY;
+  const baseScale = mix(wideScale, rFull / view.radius, full);
+  const zoomScale = baseScale * view.zoom * (1 + hover * 0.012 + swell * 0.043);
   const journey = quiet ? 1 : 0.38 + 0.62 * shrink;
   view.visibleRadius = view.radius * zoomScale * journey;
   const opacity = Math.min(1, shrink * 1.25);
@@ -298,12 +303,14 @@ function tick(now) {
       tilt: clamp(w.incline + rotation.pitch + py * 0.023 + ambient, 0.065, 0.99),
       sun: w.sun - px * 0.025 + py * 0.05 - hover * 0.065,
       rings: ringed(view.idx),
-      x: view.fitX,
-      y: view.fitY,
-      radius: view.visibleRadius,
+      // Bound all possible pointer positions even between two idle paints.
+      // Hover and charging only enlarge the planet. Crop at the smaller scale.
+      x: anchorX + driftX,
+      y: anchorY + driftY,
+      radius: view.radius * baseScale * Math.min(view.zoom, view.zoomTarget),
       pixelRadius: pixelRadius(),
-      width: view.screenW,
-      height: view.screenH,
+      width: view.screenW + 2 * driftX,
+      height: view.screenH + 2 * driftY,
       transition: !!view.ride || (full > 0 && full < 1) || view.zoom > view.zoomTarget + 0.005,
     },
     needPaint

@@ -3,6 +3,7 @@ import { buildSync, transformSync } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename } from 'node:path';
+import { verifyKernel } from './wasm.mjs';
 
 export const scripts = ['scene.js', 'interface.js', 'sound.js'];
 
@@ -22,6 +23,7 @@ export function runtime() {
       bundle: true,
       platform: 'browser',
       format: 'iife',
+      loader: { '.wasm': 'binary' },
       target: 'es2019',
       charset: 'utf8',
       write: false,
@@ -35,6 +37,7 @@ export function runtime() {
   }
   // Build leaf resources first, so a worker or shader edit also invalidates
   // its caller. A CSS-only edit leaves every JS and image URL intact.
+  verifyKernel();
   compile(['software.js']);
   const dynamic = [
     ...files.keys(),

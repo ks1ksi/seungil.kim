@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { serve, launch } from './harness.mjs';
+import { worlds } from '../source/scene/worlds.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -256,6 +257,134 @@ async function withoutScripts(browser, home) {
     assert(requests.includes('/assets/hd/caelum-cover.webp'));
     assert(!requests.some((s) => /\.js$|\.frag$/.test(s)));
   } finally {
+    await page.close();
+  }
+}
+
+// WebGL 1 with no optional extensions. Read a single pixel before presentation
+// because the drawing buffer can be discarded as soon as the frame is shown.
+async function programCache(browser, home) {
+  const page = await browser.newPage({ viewport: { width: 414, height: 840 } });
+  page.setDefaultTimeout(10000);
+  try {
+    const workerRequests = [];
+    page.on('request', (req) => {
+      if (/software\.js|\.wasm/.test(req.url())) workerRequests.push(req.url());
+    });
+    await page.addInitScript(() => {
+      const gl = WebGLRenderingContext.prototype;
+      const { getExtension, linkProgram, drawArrays } = gl;
+      const programs = [];
+      gl.getExtension = function (name) {
+        if (
+          ['OES_standard_derivatives', 'EXT_shader_texture_lod', 'KHR_parallel_shader_compile'].includes(
+            name
+          )
+        )
+          return null;
+        return getExtension.call(this, name);
+      };
+      gl.linkProgram = function (program) {
+        if (this.canvas.id === 'globe') programs.push(program);
+        linkProgram.call(this, program);
+      };
+      gl.drawArrays = function (...args) {
+        drawArrays.apply(this, args);
+        if (this.canvas.id !== 'globe') return;
+        const program = this.getParameter(this.CURRENT_PROGRAM);
+        const read = (key) => this.getUniform(program, this.getUniformLocation(program, 'u' + key));
+        const [cx, cy] = read('Center');
+        const pixel = new Uint8Array(4);
+        this.readPixels(cx, cy, 1, 1, this.RGBA, this.UNSIGNED_BYTE, pixel);
+        window.programProbe = {
+          index: programs.indexOf(program),
+          count: programs.length,
+          dimensions: [...read('Resolution')],
+          actual: [this.drawingBufferWidth, this.drawingBufferHeight],
+          alpha: pixel[3],
+          sun: read('Sun'),
+          radius: read('Radius'),
+        };
+      };
+    });
+    await page.goto(home);
+    await world(page, 'caelum');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.locator('#shell.paused').waitFor();
+    const visited = new Set();
+    for (const index of [0, 1, 2, 3, 1, 0]) {
+      const { key, sun } = worlds[index];
+      await page.locator('.picker [data-world="' + key + '"]').click();
+      await world(page, key);
+      visited.add(index);
+      const state = await page.evaluate(() => window.programProbe);
+      assert.equal(state.count, visited.size, 'An already linked program was rebuilt');
+      assert.equal(state.index, index, 'Wrong shader for ' + key);
+      assert.deepEqual(state.dimensions, state.actual, 'Stale resolution for ' + key);
+      assert.equal(state.alpha, 255, 'The centre of the disc must be opaque');
+      assert(state.radius > 0 && Math.abs(state.sun - sun) < 0.00001, 'Stale pose for ' + key);
+    }
+    assert.deepEqual(workerRequests, [], 'Accelerated WebGL loaded the fallback worker');
+  } finally {
+    await page.close();
+  }
+}
+
+// A slow optional atlas must never replace the base canvas with a blank frame.
+// Keep the real worker and transfers, including fallback through DOM ImageData.
+async function softwareDetail(browser, home) {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, deviceScaleFactor: 2 });
+  page.setDefaultTimeout(12000);
+  let release;
+  const pending = new Promise((resolve) => (release = resolve));
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  try {
+    let requested = 0;
+    await page.route(
+      (url) => url.pathname === '/assets/hd/caelum.webp',
+      async (route) => {
+        requested++;
+        await pending;
+        await route.continue();
+      }
+    );
+    await page.addInitScript(() => {
+      const context = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        return type === 'webgl' ? null : context.call(this, type, ...args);
+      };
+      window.OffscreenCanvas = undefined;
+      Object.defineProperty(navigator, 'deviceMemory', { value: 8 });
+      const put = CanvasRenderingContext2D.prototype.putImageData;
+      window.baseFrames = 0;
+      CanvasRenderingContext2D.prototype.putImageData = function (...args) {
+        if (this.canvas.width === 600 && this.canvas.classList.contains('software')) window.baseFrames++;
+        return put.apply(this, args);
+      };
+    });
+    await page.goto(home);
+    const normal = 'canvas.software[width="600"]';
+    await world(page, 'caelum', normal);
+    assert.equal(requested, 0, 'Unrequested HD download');
+    await page.locator('#expand').click();
+    const download = page.waitForRequest((r) => new URL(r.url()).pathname === '/assets/hd/caelum.webp');
+    await page.locator('#gesture').focus();
+    for (let i = 0; i < 6; i++) await page.keyboard.press('+');
+    await download;
+    await page.waitForFunction(
+      (n) => window.baseFrames >= n + 2,
+      await page.evaluate(() => window.baseFrames)
+    );
+    await world(page, 'caelum', normal);
+    release();
+    await world(page, 'caelum', 'canvas.software[width="896"]');
+    await page.locator('#reset').click();
+    await world(page, 'caelum', normal);
+    assert.equal(await page.locator('canvas.software').count(), 1);
+    assert.deepEqual(errors, []);
+  } finally {
+    release();
     await page.close();
   }
 }
@@ -554,6 +683,8 @@ try {
       await page.close();
       await limitedDevice(browser, home);
       await withoutScripts(browser, home);
+      await programCache(browser, home);
+      await softwareDetail(browser, home);
       await rendererRecovery(browser, home);
       await displayChanges(browser, home);
       await touchInput(browser, home, engine);

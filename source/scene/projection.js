@@ -12,9 +12,10 @@ const extent = (n) => Math.min(MAX, Math.ceil(10 * ringExtent(n) + 0.5) / 10);
 
 // Bounds are measured in planet radii, before CSS transforms. Don't trim
 // during a flight: the whole planet needs to be present as it shrinks.
-// Quantise the outside margin to resist pointer parallax and pixel rounding.
+// The supplied viewport already includes the full parallax excursion.
+// Allow for CSS layout, texture filtering and rounding the buffer down.
 function visible(distance, r) {
-  return Math.ceil(((distance + 3) * 20) / r + 0.9) / 20;
+  return (distance + 4) / r + 0.005;
 }
 export function planProjection(view, limits, scale = 1, expand = 0) {
   const { width, height, x, y, radius, pixelRadius, rings, angle, tilt, transition } = view;
