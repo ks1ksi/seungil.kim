@@ -221,8 +221,16 @@ export function build({ key, world, atlas, belt, params, size, lowMemory, levels
       light[n + 3] = 200 * (gain + 0.8 * ambient) * clear;
       overlay[n + 3] = 255 * smooth(0, 4 / size, 1 - d);
     }
+  // JS reads the RGB channels with bitwise operators. Signed views keep
+  // opaque RGBA texels in the int32 range without copying the mip chain.
+  // Preserve each view's offset, including when falling back from Wasm.
   const byWidth = [];
-  for (const level of levels) byWidth[level.width / 64] = level;
+  for (const level of levels)
+    byWidth[level.width / 64] = new Int32Array(
+      level.data.buffer,
+      level.data.byteOffset,
+      level.data.length
+    );
   return {
     key,
     world,

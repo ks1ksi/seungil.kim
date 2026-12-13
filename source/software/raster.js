@@ -20,7 +20,8 @@ export function rasterize(sphere, scroll, result) {
       const n = k * 4;
       if (!overlay[n + 3]) continue;
       const lookup = vertical[k];
-      const { width: w, data: p } = byWidth[lookup >>> 26];
+      const w = (lookup >>> 26) * 64,
+        p = byWidth[lookup >>> 26];
       // Fixed-point half-texel offset preserves the interpolation across the seam.
       const x = ((u[k] + scroll) & 65535) * w - 32768;
       const xi = x >> 16,
@@ -58,9 +59,11 @@ export function rasterize(sphere, scroll, result) {
           g = 249 + (g - 249) * polar;
           blue = 245 + (blue - 245) * polar;
         }
-        const water = smooth(0.03, 0.18, (g - r) / 255) * smooth(-0.12, 0.06, (blue - g) / 255);
+        // Work in the same 0–255 channel units as the SIMD water shader.
+        const water =
+          smooth(0.03 * 255, 0.18 * 255, g - r) * smooth(-0.12 * 255, 0.06 * 255, blue - g);
         const specular = water * effect[k];
-        const shelf = water * smooth(0.24 * 255, 0.58 * 255, g) * (38 + 33 * clamp(gain));
+        const shelf = water * smooth(0.24 * 255, 0.58 * 255, g) * (38 + 33 * Math.min(1, gain));
         redLight += 0.82 * specular + 0.024 * shelf;
         greenLight += 0.98 * specular + 0.23 * shelf;
         blueLight += specular + 0.29 * shelf;

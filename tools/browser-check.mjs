@@ -535,15 +535,9 @@ async function displayChanges(browser, home) {
       };
     });
     const hd = (url) => url.pathname === '/assets/hd/caelum.webp';
-    let detailAttempts = 0;
+    const detail = (url) => url.pathname === '/assets/detail/caelum.webp';
     await page.route(hd, (r) => r.abort());
-    await page.route(
-      (url) => url.pathname === '/assets/detail/caelum.webp',
-      (r) => {
-        detailAttempts++;
-        return r.abort();
-      }
-    );
+    await page.route(detail, (r) => r.abort());
     await page.goto(home);
     await world(page, 'caelum');
     assert.equal(
@@ -563,10 +557,17 @@ async function displayChanges(browser, home) {
       probe.query.dispatchEvent(new Event('change'));
     });
     await page.waitForFunction(() => window.displayProbe.radius >= 526);
-    await page.locator('#expand').click();
-    for (let i = 0; i < 8; i++) await page.keyboard.press('+');
-    await page.waitForFunction(() => window.displayProbe.radius >= 1340);
-    assert(detailAttempts > 0, 'A large close-up should request its detail map');
+    // The canvas can resize before the debounced texture upgrade starts.
+    // Require both the large disc and an actual failed close-up request.
+    async function zoomIn() {
+      await page.locator('#expand').click();
+      for (let i = 0; i < 8; i++) await page.keyboard.press('+');
+      await page.waitForFunction(() => window.displayProbe.radius >= 1340);
+    }
+    await Promise.all([
+      page.waitForEvent('requestfailed', (request) => detail(new URL(request.url()))),
+      zoomIn(),
+    ]);
     await world(page, 'caelum');
     assert.equal(
       await page.evaluate(() => window.displayProbe.texels),

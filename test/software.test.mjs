@@ -130,6 +130,22 @@ test('SIMD and JS agree on all four materials, all three mip limits and wrapping
   assert.equal(js.stats.frames, 0);
 });
 
+test('the scalar renderer reads packed RGB from the correct texture subview', () => {
+  const request = select(1, 2, 600);
+  const full = launch('js').send(request);
+  const padded = new Uint8ClampedArray(atlas.data.length + 32);
+  padded.fill(0xa5);
+  const data = padded.subarray(16, 16 + atlas.data.length);
+  data.set(atlas.data);
+  // The upper bit of an opaque texel changes the signed word, never its RGB.
+  for (let i = 3; i < data.length; i += 8) data[i] = 127;
+  const offset = launch('js').send({ ...request, atlas: { ...atlas, data } });
+  assert.equal(full.simd, false);
+  assert.equal(offset.simd, false);
+  assert.equal(full.result.length, 600 * 600 * 4);
+  assert.deepEqual(offset.result, full.result);
+});
+
 test('resizing reuses the mip chain, switching restores cached projections and drops stale requests', () => {
   const w = launch();
   assert.deepEqual(w.send(select(1, 0, 296, true)), { id: 1, miss: true });
