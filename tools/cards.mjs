@@ -4,6 +4,7 @@ import { chromium } from 'playwright-core'
 import { buildSync } from 'esbuild'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { icoFile, svgIcon } from './cheese/icon-files.mjs'
+import { png } from './cheese/png.mjs'
 
 const script = buildSync({
   stdin: {
@@ -14,7 +15,14 @@ const script = buildSync({
       import {faceAtlas} from './tools/cheese/pack.mjs'
       import {blit} from './tools/cheese/portrait.mjs'
       import {drawCard,appIcon} from './tools/cheese/brand.mjs'
-      const png=canvas=>canvas.toDataURL('image/png').split(',')[1]
+      const png = canvas => {
+        const {width,height} = canvas
+        const {data} = canvas.getContext('2d').getImageData(0,0,width,height)
+        let raw = ''
+        for(let i=0;i<data.length;i+=16384)
+          raw += String.fromCharCode(...data.subarray(i,i+16384))
+        return {width,height,data:btoa(raw)}
+      }
       const name=surface(1,1).canvas
       drawTitle(name)
       const outputs = {
@@ -51,7 +59,7 @@ try {
       '\n'
   )
   mkdirSync('static/assets', { recursive: true })
-  for (const [name, data] of Object.entries(files)) writeFileSync(name, Buffer.from(data, 'base64'))
+  for (const [name, data] of Object.entries(files)) writeFileSync(name, png(data))
   writeFileSync('static/favicon.ico', icoFile())
   writeFileSync('static/favicon.svg', svgIcon())
 } finally {

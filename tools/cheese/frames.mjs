@@ -1,6 +1,6 @@
 import { surface, oval, rect } from '../../src/pixels.mjs'
 import { paintCat } from '../../src/cheese.mjs'
-import { GRAVITY, JUMP, BASE_SPEED, riseAt, flightTime } from '../../src/course.mjs'
+import { GRAVITY, JUMP, BASE_SPEED, riseAt, flightTime, verticalRate } from '../../src/course.mjs'
 import { skyScene } from '../../src/sky.mjs'
 import { cityScene } from '../../src/city.mjs'
 import { makeRoof, ROOF_TOP } from '../../src/roofs.mjs'
@@ -9,7 +9,8 @@ import { CX, CHIN, W, H } from './portrait.mjs'
 
 // A fixed pivot makes frame-by-frame comparisons independent of each outline.
 export const box = { w: 80, h: 56, x: 41, y: 48 }
-const flight = flightTime(JUMP, 0)
+const rate = verticalRate(1)
+const flight = flightTime(JUMP, 0) / rate
 export const cycles = {
   face: { n: 1, hz: 0 },
   sit: { n: 218, hz: 12 },
@@ -26,8 +27,8 @@ export function sample(pose, frame) {
     return {
       pose,
       t,
-      vy: GRAVITY * t - JUMP,
-      height: riseAt(JUMP, t),
+      vy: GRAVITY * rate * t - JUMP,
+      height: riseAt(JUMP, t * rate),
       takeoff: { start: -JUMP, ground: true, phase: 0, vy: 0 },
     }
   const grounded = t - flight
@@ -47,9 +48,15 @@ function paint(c, model, pose, k, flower) {
 }
 
 export function sprite(model, pose, k = 0, flower = false) {
-  const c = pose === 'face' ? surface(W, H) : surface(box.w, box.h)
+  const front = pose === 'face'
+  const w = front ? W : box.w,
+    h = front ? H : box.h
+  const c = surface(w * 2, h * 2)
+  c.scale(2, 2)
   paint(c, model, pose, k, flower)
-  return c.canvas
+  const reduced = surface(w, h)
+  reduced.drawImage(c.canvas, 0, 0, w, h)
+  return reduced.canvas
 }
 export function atlas(model, flower = false) {
   // 12 columns. Idle / run at 3px intervals / jump / rest.
@@ -87,28 +94,32 @@ export function stage(canvas) {
   const c = canvas.getContext('2d', { alpha: false })
   c.imageSmoothingEnabled = false
   const bg = backdrop()
-  const actor = surface(box.w, box.h)
-  const face = surface(W, H)
+  const actor = surface(box.w * 2, box.h * 2)
+  const face = surface(W * 2, H * 2)
+  actor.scale(2, 2)
+  face.scale(2, 2)
   return function draw({ model, pose, frame, flower, compare, grid }) {
     c.drawImage(bg, 0, 0)
     const portrait = pose === 'face'
     const target = portrait ? face : actor
     const img = target.canvas
+    const w = img.width / 2,
+      h = img.height / 2
     const scale = portrait ? (compare ? 5 : 7) : pose === 'jump' ? 2 : compare ? 3 : 4
     const { height = 0 } = sample(pose, frame)
     function show(cat, center) {
-      target.clearRect(0, 0, img.width, img.height)
+      target.clearRect(0, 0, w, h)
       paint(target, cat, pose, frame, flower)
       const x = center - (portrait ? CX : box.x) * scale
       const y = portrait ? Math.floor((sh - H * scale) / 2) : ground - Math.round((box.y + height) * scale)
       if (!portrait) oval(c, center - 4, ground + 3, Math.round((13 - height * 0.08) * scale), 3, '#16102f88')
-      c.drawImage(img, x, y, img.width * scale, img.height * scale)
+      c.drawImage(img, x, y, w * scale, h * scale)
       if (grid) {
         const top = portrait ? y : y + scale * 3
         const left = Math.max(compare ? center - sw / 4 : 0, x)
-        const width = Math.min(compare ? sw / 2 : sw, img.width * scale)
-        const bottom = Math.min(sh, y + scale * img.height)
-        for (let xx = x; xx <= x + img.width * scale; xx += scale)
+        const width = Math.min(compare ? sw / 2 : sw, w * scale)
+        const bottom = Math.min(sh, y + scale * h)
+        for (let xx = x; xx <= x + w * scale; xx += scale)
           if (xx >= left && xx <= left + width) rect(c, xx, top, 1, bottom - top, '#1b143944')
         for (let yy = top; yy <= bottom; yy += scale) rect(c, left, yy, width, 1, '#1b143944')
       }

@@ -1,6 +1,7 @@
 // Only bundled by the offline studio. Reuse the game's complete body and leg
 // animation. Switching heads must never shift the chin relative to the scarf.
-import { head as original } from './original.mjs'
+import { head as currentHead } from '../../src/face.mjs'
+export { coat, collar } from '../../src/face.mjs'
 import { surface } from '../../src/pixels.mjs'
 import { drawProfile } from './profile.mjs'
 import { portrait, blit, W, H, CX, CHIN } from './portrait.mjs'
@@ -12,7 +13,7 @@ export function wear(choice) {
 }
 
 export function head(c, x, y, blink = false, happy = false, mode = 'front', ear = 0) {
-  if (!model) return original(c, x, y, blink, happy, mode, ear)
+  if (!model) return currentHead(c, x, y, blink, happy, mode, ear)
   let heads = layers.get(model)
   if (!heads) {
     heads = new Map()

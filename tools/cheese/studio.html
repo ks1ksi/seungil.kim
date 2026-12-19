@@ -28,14 +28,14 @@
     </div>
     <div class="screen">
       <canvas id="stage" role="img" aria-label="서울 옥상에서 치즈 시안 비교"></canvas>
-      <div class="tags" aria-hidden="true"><span>이전</span><span id="label"></span></div>
+      <div class="tags" aria-hidden="true"><span>현재 치즈</span><span id="label"></span></div>
     </div>
     <div class="row settings">
       <div class="group" id="poses" role="group" aria-label="자세">
         <button data-pose="sit">앉기</button><button data-pose="run">달리기</button><button data-pose="jump">점프</button><button data-pose="rest">눕기</button><button data-pose="face">얼굴</button>
       </div>
       <div class="group">
-        <button id="compare" aria-pressed="true">이전과 비교</button>
+        <button id="compare" aria-pressed="true">현재와 비교</button>
         <button id="grid" aria-pressed="false">격자</button>
       </div>
     </div>
@@ -103,7 +103,7 @@
   </div>
   <div id="share">
     <canvas id="og" width="1200" height="630" role="img" aria-label="링크 미리보기"></canvas>
-    <div class="row card-info"><span>공유 카드 <span class="mono sub">1200 × 630</span></span><button id="downloadCard">PNG 저장 ↓</button></div>
+    <div class="row card-info"><button id="published" type="button" aria-pressed="false">현재 사이트</button><button id="downloadCard">PNG 저장 ↓</button></div>
     <div class="icons">
       <div><canvas id="mini" width="16" height="16"></canvas><span>탭 16</span></div>
       <div><canvas id="standard" width="32" height="32"></canvas><span>탭 32</span></div>

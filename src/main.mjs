@@ -15,7 +15,6 @@ export function mount({ record, outfit, onBest, onOutfit }) {
   const action = $('.rk-action')
   const cheese = $('.rk-cheese')
   const scarf = $('.rk-scarf')
-  const outfitName = $('.rk-outfit')
   const home = $('.rk-home')
   const speaker = $('.rk-sound')
   const pause = $('.rk-pause')
@@ -23,16 +22,14 @@ export function mount({ record, outfit, onBest, onOutfit }) {
   const score = $('.rk-score b')
   const ko = /^ko/i.test(navigator.language)
   if (ko) {
-    for (const selector of ['.rk-hint', '.rk-prize', '.rk-finish p']) $(selector).lang = 'ko'
+    $('.rk-finish p').lang = 'ko'
     $('#rk-manual').lang = 'ko'
     $('#rk-manual').textContent =
-      '화면을 누르거나 스페이스로 점프하고 공중에서 한 번 더 뛰어보세요. 별을 모으며 옥상을 달릴수록 빨라져요. 빨간 차단봉을 뛰어넘고 파란 발판으로 높이 뛰세요. 떨어지거나 부딪히면 게임이 끝나요. 화면을 누르거나 R로 재시작, C로 목도리 교체, P로 일시정지, Esc로 처음으로 돌아갈 수 있어요.'
+      '화면을 누르거나 스페이스로 점프하고 공중에서 한 번 더 뛰어보세요. 별 여섯 개를 모으면 아래 불빛이 다 꺼질 때까지 별 점수가 두 배가 돼요. 떨어지거나 부딪히면 게임이 끝나요. 화면을 누르거나 R로 재시작, C로 목도리 교체, P로 일시정지, Esc로 처음으로 돌아갈 수 있어요.'
   }
   const words = (kr, en) => (ko ? kr : en)
   const notice = $('[role=status]')
   if (ko) notice.lang = 'ko'
-  const hint = $('.rk-hint')
-  const prize = $('.rk-prize')
   const course = $('.rk-course')
   const menu = $('.rk-menu')
   const finish = $('.rk-finish')
@@ -48,7 +45,6 @@ export function mount({ record, outfit, onBest, onOutfit }) {
   let clock = 0
   let best = 0,
     bestChanged = false,
-    hintUntil = 0,
     outfitTimer
   let lostAt = -Infinity
   const valid = (n) => Number.isFinite(n) && n > 0
@@ -68,12 +64,10 @@ export function mount({ record, outfit, onBest, onOutfit }) {
   setBest(record)
   function setOutfit(value) {
     scene.flower = value === 'flower'
-    const name = scene.flower ? '노란 꽃무늬' : '빨간 체크'
     const next = scene.flower ? '빨간 체크' : '노란 꽃무늬'
     root.dataset.scarf = scene.flower ? 'flower' : 'plaid'
     scarf.setAttribute('aria-pressed', String(scene.flower))
     scarf.setAttribute('aria-label', next + ' 목도리로 바꾸기')
-    outfitName.textContent = name + ' 목도리'
     drawScarfButton(scarf.querySelector('canvas').getContext('2d'), scene.flower)
     draw()
   }
@@ -83,13 +77,11 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     setOutfit(scene.flower ? 'plaid' : 'flower')
     onOutfit(root.dataset.scarf)
     notice.textContent = words(
-      '치즈가 ' + outfitName.textContent + '를 맸어요.',
+      '치즈가 ' + (scene.flower ? '노란 꽃무늬' : '빨간 체크') + ' 목도리를 맸어요.',
       scene.flower ? 'Cheese is wearing a floral scarf.' : 'Cheese is wearing a plaid scarf.'
     )
     clearTimeout(outfitTimer)
-    outfitName.hidden = false
     outfitTimer = setTimeout(() => {
-      outfitName.hidden = true
       if (!motion || run.paused) {
         scene.petAt = -99
         draw()
@@ -134,8 +126,8 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     scene.resize(bounds.width, bounds.height)
     flights.resize(scene, bounds)
     const ratio = bounds.height / scene.h
-    // Leave room for the 42-pixel sitting pose, the name and its pointer.
-    const height = Math.round(44 * ratio + 31)
+    // Leave room for the 37-pixel sitting pose, the name and its pointer.
+    const height = Math.round(39 * ratio + 31)
     cheese.style.left = (scene.anchor / scene.w) * 100 + '%'
     cheese.style.top = Math.round(scene.ground * ratio - height) + 'px'
     cheese.style.width = Math.round(Math.max(62, 52 * ratio)) + 'px'
@@ -143,11 +135,6 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     cheese.style.visibility = 'visible'
     draw()
     wake()
-  }
-  function writeHint(text, duration) {
-    hint.querySelector('span').textContent = text
-    hintUntil = clock + duration
-    hint.hidden = !active() || run.paused
   }
   function applyPause() {
     const stop = run.paused || (!active() && !motion)
@@ -166,8 +153,7 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     $('.rk-job').hidden = !title
     finish.hidden = title || play
     cheese.hidden = !title
-    prize.hidden = !play || run.magnet <= 0
-    hint.hidden = !play || hintUntil <= clock
+    course.toggleAttribute('data-double', run.bonus > 0)
     score.textContent = run.score
     speed.textContent = run.pace.toFixed(2) + '×'
     action.setAttribute('aria-label', title ? 'Play' : over ? 'Retry' : run.paused ? 'Resume' : 'Jump')
@@ -178,54 +164,42 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     }
     applyPause()
   }
-  function award(amount, point) {
-    for (let i = 0; i < amount; i++) {
-      const index = (run.score - amount + i) % links.length
-      flights.start(index, clock + i * 0.105, scene, run, point, motion)
-      if (index === links.length - 1 && motion) {
-        scene.fx('lap', run, null, clock)
-        sound.effect('lap')
-      }
-    }
+  function award() {
     score.textContent = run.score
     if (run.score > best) {
       best = run.score
       bestChanged = true
     }
-    notice.textContent = words(
-      '별 ' + run.score + '개, 연속 ' + run.streak + '개.',
-      run.score + ' stars. ' + run.streak + ' in a row.'
-    )
+    notice.textContent = words(run.score + '점', run.score + ' points')
   }
   function event(name, point) {
+    if (name === 'dim') {
+      links[point].removeAttribute('data-lit')
+      if (!point) course.removeAttribute('data-double')
+      return
+    }
     if (motion) scene.fx(name, run, point, clock)
-    sound.effect(name, run.score)
+    sound.effect(name, run.lights)
     if (name === 'start') {
       panels()
-      writeHint(words('옥상 끝에서 탭 또는 스페이스로 점프', 'Tap or press Space near the edge'), 2.1)
-      notice.textContent = words('출발! 별을 모아 보세요.', 'Go! Collect stars.')
-    } else if (name === 'land') {
-      if (point.wide)
-        writeHint(words('긴 간격! 공중에서 한 번 더 점프', 'Wide gap! Jump again in midair'), 1.35)
-      else if (point.pad) writeHint(words('파란 발판은 자동 점프', 'Blue spring · auto jump'), 1.14)
-      else if (point.fork)
-        writeHint(words('위로 가면 물고기, 아래로 가면 별', 'Fish above · stars below'), 1.35)
-      else if (point.barrier && point.barrier > run.x)
-        writeHint(words('빨간 차단봉을 뛰어넘기', 'Jump over the red barrier'), 1.17)
+      notice.textContent = words('출발!', 'Go!')
     } else if (name === 'collect') {
-      award(1, point)
-    } else if (name === 'treat') {
-      notice.textContent = words('츄르 자석 발동!', 'Treat! Star magnet activated.')
-    } else if (name === 'fish') {
-      award(3, point)
-      writeHint(words('황금 물고기 ★ +3', 'Golden fish ★ +3'), 1.2)
+      award()
+      flights.start(run.lights - 1, clock, scene, run, point, motion)
+      if (run.bonus) {
+        course.setAttribute('data-double', '')
+        notice.textContent = words('별 점수 두 배!', 'Double star points!')
+        sound.effect('lap')
+      }
+    } else if (name === 'pair' || name === 'fish') {
+      award()
     } else if (name === 'fall') {
       lostAt = performance.now()
       saveBest()
       panels()
       notice.textContent = words(
-        '게임 끝. 별 ' + run.score + '개. 탭해서 다시 시작!',
-        'Game over. ' + run.score + ' stars. Tap to retry.'
+        '게임 끝. ' + run.score + '점. 탭해서 다시 시작!',
+        'Game over. ' + run.score + ' points. Tap to retry.'
       )
     }
   }
@@ -234,8 +208,7 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     run.reset()
     flights.clear()
     scene.bursts.length = 0
-    scene.petAt = -99
-    hintUntil = 0
+    scene.petAt = scene.snackAt = -99
     frameClock.reset()
     panels()
     notice.textContent = words('시작 준비 완료', 'Ready to play')
@@ -284,13 +257,6 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     if (active()) {
       const pace = run.pace.toFixed(2) + '×'
       if (speed.textContent !== pace) speed.textContent = pace
-      if (!hint.hidden && clock >= hintUntil) hint.hidden = true
-      const boost = run.magnet > 0 && !run.paused
-      if (prize.hidden === boost) prize.hidden = !boost
-      if (boost) {
-        const txt = words('♥ 츄르 자석 ', '♥ Star magnet ') + run.magnet.toFixed(1) + 's'
-        if (prize.textContent !== txt) prize.textContent = txt
-      }
     }
   }
   function animate(now) {

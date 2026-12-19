@@ -3,6 +3,8 @@ import { Course, GRAVITY, BASE_SPEED, JUMP, DOUBLE, SPRING, speedAt, verticalRat
 // Fixed world step keeps collision windows independent of display refresh.
 export const STEP = 1 / 120
 export const BOOST_TIME = 4.5
+export const LIGHTS = 6
+export const BONUS_TIME = 3.6
 
 export class Rooftops {
   constructor(emit = () => {}, seed) {
@@ -22,7 +24,8 @@ export class Rooftops {
     this.pace = 1
     this.speed = BASE_SPEED
     this.buffer = this.grace = this.jumps = this.landed = 0
-    this.magnet = this.streak = this.longest = this.treats = this.fish = 0
+    this.lights = this.bonus = 0
+    this.magnet = this.treats = this.fish = 0
     this.paused = false
   }
   extend() {
@@ -67,21 +70,22 @@ export class Rooftops {
     this.emit(spring ? 'spring' : first ? 'jump' : 'double')
   }
   pickup(item) {
-    if (item.taken || item.passed) return
+    if (item.taken) return
     const star = item.kind === 'star'
     const reach = star ? (this.magnet > 0 ? 64 : 20) : 18
-    if (this.x > item.x + 62) {
-      item.passed = true
-      if (star) this.streak = 0
-      return
-    }
     if (Math.abs(item.x - this.x - 4) >= reach || Math.abs(item.y - this.y + 15) >= reach) return
     item.taken = true
     if (star) {
-      this.streak++
-      this.longest = Math.max(this.longest, this.streak)
-      this.score++
-      this.emit('collect', item)
+      // Only ordinary stars fill the row. A fish and the second point of a
+      // paired star never count toward a new bonus.
+      if (this.bonus) {
+        this.score += 2
+        this.emit('pair', item)
+      } else {
+        this.score++
+        if (++this.lights === LIGHTS) this.bonus = BONUS_TIME
+        this.emit('collect', item)
+      }
     } else if (item.kind === 'treat') {
       this.treats++
       this.magnet = BOOST_TIME
@@ -104,6 +108,17 @@ export class Rooftops {
     this.landed = Math.max(0, this.landed - dt)
     this.buffer = Math.max(0, this.buffer - dt)
     this.magnet = Math.max(0, this.magnet - dt)
+    if (this.bonus) {
+      // Snap to the nearest physics tick to avoid a seventh light or a
+      // one-frame extension at the edge of a countdown interval.
+      const ticks = Math.max(0, Math.round((this.bonus - dt) / STEP))
+      this.bonus = ticks * STEP
+      const remaining = Math.ceil(ticks / (BONUS_TIME / STEP / LIGHTS))
+      if (remaining !== this.lights) {
+        this.lights = remaining
+        this.emit('dim', remaining)
+      }
+    }
     this.pace = speedAt(this.x)
     this.speed = BASE_SPEED * this.pace
     this.x += this.speed * dt

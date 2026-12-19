@@ -12,6 +12,7 @@
     "test:layout": "node tests/layout.cjs chromium webkit firefox",
     "test:all": "npm test && npm run test:art && npm run test:browser && npm run test:layout && npm run test:studio",
     "verify:live": "node tools/verify.mjs",
+    "verify:play": "node tests/browser.cjs https://seungil.kim/ && node tests/access.cjs https://seungil.kim/",
     "standalone": "node tools/build.mjs --standalone",
     "studio": "node tools/studio.mjs",
     "bench": "node tools/bench.mjs"

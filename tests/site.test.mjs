@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { brotliCompressSync } from 'node:zlib'
 import { files, render } from '../tools/build.mjs'
+import { LIGHTS } from '../src/run.mjs'
 
 const output = files()
 const html = output.get('index.html').toString()
@@ -32,6 +33,7 @@ test('static profile, social card and public links stay in sync', () => {
   assert.equal(meta.mainEntity.jobTitle, 'Software Engineer')
   const links = Array.from(html.matchAll(/<a [^>]*href="([^"]+)"/g), (m) => m[1])
   assert.equal(new Set(links).size, 6)
+  assert.equal(links.length, LIGHTS)
   assert.equal(links.pop(), 'mailto:me@ks1ksi.io')
   assert.deepEqual(links, meta.mainEntity.sameAs)
   assert.equal(meta.mainEntity.sameAs.at(-1), 'https://solved.ac/profile/ksi990302')

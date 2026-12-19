@@ -5,7 +5,6 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium, webkit, firefox } from 'playwright-core'
 import { studio, bundle } from '../tools/studio.mjs'
-import { BRAND } from '../tools/cheese/mark.mjs'
 
 import generated from '../src/face-atlas.mjs'
 
@@ -36,11 +35,14 @@ async function check(engine) {
     const click = async (s) => el(s).click()
     const txt = (s) => el(s).textContent()
     const image = (s) => el(s).evaluate((e) => e.toDataURL())
-    assert.equal(await txt('#code'), BRAND)
+    assert.equal(await txt('#code'), 'A01')
     assert.equal(await el('.tile').count(), 16)
     await page.addScriptTag({ content: bake })
     assert.deepStrictEqual(await page.evaluate(() => window.baked), generated)
     await click('#card')
+    const study = await image('#standard')
+    await click('#published')
+    assert.notEqual(await image('#standard'), study)
     if (engine === chromium) {
       for (const [selector, file] of [
         ['#mini', 'favicon-16x16.png'],
@@ -49,8 +51,22 @@ async function check(engine) {
         ['#ios', 'apple-touch-icon.png'],
         ['#android', 'assets/cheese-maskable.png'],
       ]) {
-        const rendered = Buffer.from((await image(selector)).split(',')[1], 'base64')
-        assert.ok(rendered.equals(readFileSync('dist/' + file)), file + ' differs from the preview')
+        const bytes = readFileSync('dist/' + file).toString('base64')
+        const matches = await el(selector).evaluate(async (source, png) => {
+          const img = new Image()
+          img.src = 'data:image/png;base64,' + png
+          await img.decode()
+          if (img.width !== source.width || img.height !== source.height) return false
+          const copy = document.createElement('canvas')
+          copy.width = img.width
+          copy.height = img.height
+          const ctx = copy.getContext('2d')
+          ctx.drawImage(img, 0, 0)
+          const frame = (c) => c.getImageData(0, 0, img.width, img.height).data
+          const original = frame(source.getContext('2d'))
+          return frame(ctx).every((v, i) => v === original[i])
+        }, bytes)
+        assert.ok(matches, file + ' differs from the preview')
       }
     }
     await click('#close')

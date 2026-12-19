@@ -1,4 +1,4 @@
-import { rect, stamp, halo, shine } from './pixels.mjs'
+import { surface, rect, stamp, halo, shine } from './pixels.mjs'
 
 const star = [
   '.......##.......',
@@ -18,14 +18,30 @@ const star = [
   '..#go##.##oo#...',
   '..###.....###...',
 ]
-export function starIcon(c, x, y) {
-  stamp(c, star, x - 7, y - 8, { '#': '#5c2950', w: '#fffef1', l: '#fff9a4', g: '#ffcb41', o: '#f48a32' })
+const stars = []
+export function starIcon(c, x, y, paired = false) {
+  const i = Number(paired)
+  if (!stars[i]) {
+    const sprite = surface(16, 16)
+    stamp(
+      sprite,
+      star,
+      0,
+      0,
+      paired
+        ? { '#': '#17375c', w: '#ffffff', l: '#d2ffef', g: '#62ffe5', o: '#30a7d9' }
+        : { '#': '#5c2950', w: '#fffef1', l: '#fff9a4', g: '#ffcb41', o: '#f48a32' }
+    )
+    stars[i] = sprite.canvas
+  }
+  c.drawImage(stars[i], Math.round(x) - 7, Math.round(y) - 8)
 }
-export function paintStar(c, x, y, t) {
+export function paintStar(c, x, y, t, paired = false) {
   y += Math.round(Math.sin(t * 3.3) * 2)
   const a = Math.sin(t * 4) * 0.07
-  halo(c, x, y, 18, '#ffab24', 0.63 + a)
-  starIcon(c, x, y)
+  halo(c, x, y, 18, paired ? '#67ffed' : '#ffab24', 0.63 + a)
+  if (paired) starIcon(c, x + 4, y - 3, true)
+  starIcon(c, paired ? x - 3 : x, paired ? y + 2 : y)
   const spin = t * 1.75
   const dx = Math.cos(spin) * 11,
     dy = Math.sin(spin) * 10

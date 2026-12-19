@@ -6,7 +6,6 @@ import { paintStar, drawSnack, drawHeart } from './sprites.mjs'
 import { makeTile, launchMark, warning } from './platforms.mjs'
 import { ROOF_TOP } from './roofs.mjs'
 
-const confetti = ['#ff9b99', '#ffc94f', '#82eddf', '#f8f1d0', '#aaa6ff']
 export class Scene {
   constructor(canvas) {
     this.canvas = canvas
@@ -17,7 +16,7 @@ export class Scene {
     this.bursts = []
     this.random = random(99)
     this.flower = false
-    this.petAt = -100
+    this.petAt = this.snackAt = -100
     this.dust = Array.from({ length: 22 }, () => [this.random(), this.random(), this.random()])
   }
   resize(width, height) {
@@ -26,8 +25,13 @@ export class Scene {
     const w = Math.round(clamp(288 * shape, 236, 1260))
     const h = Math.round(w / shape)
     if (w === this.w && h === this.h) return
-    this.h = this.canvas.height = h
-    this.w = this.canvas.width = w
+    this.w = w
+    this.h = h
+    // The scenery and collision map share a logical grid. Only the actor
+    // has half-pixel features, rendered directly to the larger backing store.
+    this.canvas.width = w * 2
+    this.canvas.height = h * 2
+    this.c.setTransform(2, 0, 0, 2, 0, 0)
     this.c.imageSmoothingEnabled = false
     this.ground = h - Math.min(110, Math.round(h * 0.215))
     const horizon = this.ground - 64
@@ -49,26 +53,16 @@ export class Scene {
       case 'double':
         this.burst(t, x, y, 10, 43, 0.33, ['#fcceb6', '#ffe678', '#fcfbeb'])
         break
+      case 'pair':
+        this.burst(t, x, y, 12, 38, 0.33, ['#93fff5', '#bbd9ff', '#fffddb'])
+        break
       case 'collect':
-        this.burst(t, x, y, 19, 54, 0.5, ['#ffbe46', '#ffea87', '#fffddc'])
+        this.burst(t, x, y, 10, 36, 0.31, ['#ffbe46', '#ffea87', '#fffddc'])
         break
       case 'treat':
       case 'fish':
+        this.snackAt = t
         this.burst(t, x, y, 16, 40, 0.6, kind === 'fish' ? ['#ffeb89', '#ffb350'] : ['#fe6189', '#ffcebc'])
-        break
-      case 'lap':
-        for (let i = 0; i < 3; i++) {
-          const dx = this.w * (0.1 + 0.81 * ((0.45 * i + 0.65) % 1))
-          this.burst(
-            t + i * 0.21,
-            x + dx - this.anchor + run.speed * (0.33 + i * 0.21),
-            -this.ground * this.random(0.41, 0.81),
-            29,
-            53,
-            1.05,
-            confetti
-          )
-        }
         break
     }
   }
@@ -130,13 +124,13 @@ export class Scene {
         this.tile(r, scroll, y)
         if (r.upper) this.tile(r.upper, scroll, ground + r.upper.y)
         if (r.pad || r.wide) launchMark(c, end, y, t, r.pad)
-        if (r.barrier) warning(c, r.barrier - scroll, y, t)
+        if (r.barrier) warning(c, r.barrier - scroll, y, calm ? 0 : t)
       }
       for (const item of r.items) {
         const sx = item.x - scroll
         if (item.taken || sx < -20 || sx > w + 20) continue
         if (ready && w / h > 1.92 && Math.abs(sx - w / 2) < w * 0.2) continue
-        if (item.kind === 'star') paintStar(c, sx, ground + item.y, t + item.x * 0.056)
+        if (item.kind === 'star') paintStar(c, sx, ground + item.y, t + item.x * 0.056, run.bonus > 0)
         else drawSnack(c, item.kind, sx, ground + item.y, t)
       }
     }
@@ -148,6 +142,14 @@ export class Scene {
       const rest =
         ready && !calm && ((petted > 1.7 && petted < 3.55) || (petted > 5 && t % 13 > 8.5 && t % 13 < 12.3))
       const pose = rest ? 'rest' : ready || bonk ? 'sit' : run.ground ? 'run' : 'jump'
+      if (run.bonus && !calm && run.status === 'running') {
+        for (let i = 0; i < 6; i++) {
+          const k = (t * 2.5 + i / 6) % 1
+          c.globalAlpha = 1 - k
+          shine(c, anchor - 16 - k * 49, y - 13 + Math.sin(k * 7 + i) * 8, 2, '#f4fff6', '#67ffec')
+        }
+        c.globalAlpha = 1
+      }
       if (run.magnet > 0 && !calm) {
         for (let i = 0; i < 4; i++) {
           const k = (t * 2.1 + i * 0.25) % 1
@@ -165,7 +167,7 @@ export class Scene {
         run.vy,
         run.landed,
         this.flower,
-        ready && petted < 1.7,
+        ready ? petted < 1.7 : !calm && !bonk && t - this.snackAt < 0.23,
         run.strideX,
         run.takeoff
       )

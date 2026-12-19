@@ -1,12 +1,15 @@
 import { random } from './pixels.mjs'
 
-export const BASE_SPEED = 107
+export const BASE_SPEED = 139
 export const GRAVITY = 555
 export const JUMP = 246,
   DOUBLE = 218,
   SPRING = 324
-export const speedAt = (x) => 1 + 1.15 * (1 - Math.exp(-x / 4100))
-export const verticalRate = (pace) => Math.pow(pace, 0.72)
+export const speedAt = (x) => 1 + 1.15 * (1 - Math.exp(-x / 3250))
+// Preserve the 95px opening arc and the timing of each paw against the
+// ground as the course scrolls faster. Generation and physics share this rate.
+const arcSpeed = (95 * GRAVITY) / (2 * JUMP)
+export const verticalRate = (pace) => (BASE_SPEED / arcSpeed) * Math.pow(pace, 0.72)
 
 // Plan jumps in the same units as the fixed-step simulation. The player can
 // jump earlier or later than the reference line and still land on a ledge.

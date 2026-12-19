@@ -43,7 +43,7 @@ function save() {
   }
 }
 
-let id = ids.includes(location.hash.slice(1)) ? location.hash.slice(1) : BRAND
+let id = ids.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'A01'
 let kind = picks.includes(id) ? 'picks' : 'all'
 let visible = []
 let model,
@@ -190,7 +190,7 @@ function select(key) {
   $('#look').textContent = look.name
   $('#stage').setAttribute(
     'aria-label',
-    (compare ? '왼쪽 이전 치즈, 오른쪽 ' : '') + id + ' ' + cut.name + ' ' + look.name
+    (compare ? '왼쪽 현재 치즈, 오른쪽 ' : '') + id + ' ' + cut.name + ' ' + look.name
   )
   $('.tags').hidden = !compare
   for (const b of all('.tile[aria-pressed=true]')) pressed(b, b.dataset.id === id)
@@ -207,9 +207,9 @@ function browse(delta) {
   select(group[next])
 }
 
-function download(url, name) {
+function download(url, name, key = id) {
   const anchor = document.createElement('a')
-  anchor.download = 'cheese-' + id + '-' + name
+  anchor.download = 'cheese-' + key + '-' + name
   anchor.href = url
   document.body.append(anchor)
   anchor.click()
@@ -235,20 +235,26 @@ function exportArt() {
   const suffix = type === 'sprite' ? pose + '-' + (frame + 1) : type
   download(pic.toDataURL(), suffix + '.png')
 }
-function icons() {
+let live = false
+function icons(published) {
+  live = published
+  const key = live ? BRAND : id
+  const options = live ? {} : { ...model, flower }
+  pressed($('#published'), live)
+  $('#dialogTitle').textContent = (live ? '현재 치즈' : id) + ' · 공유 미리보기'
   const show = (target, img) => {
     const c = $(target).getContext('2d')
     c.clearRect(0, 0, c.canvas.width, c.canvas.height)
     c.drawImage(img, 0, 0)
   }
-  show('#og', drawCard(id, { ...model, flower }))
-  show('#ios', appIcon(180, false, id, { ...model, flower }))
-  show('#android', appIcon(512, true, id, { ...model, flower }))
+  show('#og', drawCard(key, options))
+  show('#ios', appIcon(180, false, key, options))
+  show('#android', appIcon(512, true, key, options))
   for (const target of ['#mini', '#standard']) {
     const size = $(target).width
     const c = $(target).getContext('2d')
     c.clearRect(0, 0, size, size)
-    blit(c, tabMark(size, id, edits.get(id)), 0, 0)
+    blit(c, tabMark(size, key, options), 0, 0)
   }
 }
 function openDialog(play) {
@@ -262,7 +268,7 @@ function openDialog(play) {
     gameFrame.srcdoc = game()
     gameFrame.onload = () => gameFrame.focus()
     $('#player').replaceChildren(gameFrame)
-  } else icons()
+  } else icons(false)
   dialog.showModal()
   playback(playing)
 }
@@ -274,7 +280,8 @@ $('#close').onclick = () => dialog.close()
 $('#play').onclick = () => openDialog(true)
 $('#card').onclick = () => openDialog(false)
 $('#save').onclick = exportArt
-$('#downloadCard').onclick = () => download($('#og').toDataURL(), '1200x630.png')
+$('#published').onclick = () => icons(!live)
+$('#downloadCard').onclick = () => download($('#og').toDataURL(), '1200x630.png', live ? BRAND : id)
 $('#prev').onclick = () => browse(-1)
 $('#next').onclick = () => browse(1)
 $('#fav').onclick = () => {

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Rooftops, BOOST_TIME, STEP } from '../src/run.mjs'
+import { Rooftops, BOOST_TIME, STEP, LIGHTS, BONUS_TIME } from '../src/run.mjs'
 import { Course, JUMP, DOUBLE, SPRING } from '../src/course.mjs'
 import { stride } from '../src/cheese.mjs'
 import { drive } from './driver.mjs'
@@ -119,6 +119,47 @@ test('treat and fish effects award each pickup once and expire in game time', ()
   assert.equal(g.score, 4)
 })
 
+test('six distinct stars give one timed round, pause freezes it and fish cannot refill it', () => {
+  const dimmed = []
+  const g = new Rooftops((type, n) => {
+    if (type === 'dim') dimmed.push(n)
+  }, 99)
+  g.jump()
+  const grab = (kind = 'star') => {
+    const item = { x: g.x, y: g.y - 15, kind }
+    g.pickup(item)
+    g.pickup(item)
+  }
+  for (let i = 1; i <= LIGHTS; i++) {
+    grab()
+    assert.equal(g.lights, i)
+    assert.equal(g.score, i)
+  }
+  assert.equal(g.bonus, BONUS_TIME)
+  grab()
+  grab('fish')
+  assert.equal(g.score, LIGHTS + 5)
+  assert.equal(g.lights, LIGHTS)
+  g.paused = true
+  g.step(STEP)
+  assert.equal(g.bonus, BONUS_TIME)
+  g.paused = false
+  const ticks = Math.round(BONUS_TIME / STEP)
+  for (let i = 0; i < ticks; i++) {
+    drive(g)
+    g.step(STEP)
+  }
+  assert.equal(g.bonus, 0)
+  assert.deepEqual(dimmed, [5, 4, 3, 2, 1, 0])
+  const score = g.score
+  grab()
+  assert.equal(g.score, score + 1)
+  assert.equal(g.lights, 1)
+  g.reset(1)
+  assert.equal(g.lights, 0)
+  assert.equal(g.bonus, 0)
+})
+
 test('both routes converge, including the elevated fish path', () => {
   const top = play(146909255, 11, { upper: true })
   const bottom = play(146909255, 11, { upper: false })
@@ -199,7 +240,7 @@ test('216 runs across 36 courses tolerate different takeoff timing', () => {
       assert.ok(game.pace > 2.14)
       assert.ok(game.current.index > 150)
       assert.ok(peak <= 14)
-      assert.equal(game.score, stats.collect + 3 * stats.fish)
+      assert.equal(game.score, stats.collect + 2 * stats.pair + 3 * stats.fish)
       assert.ok(stats.spring && stats.double && stats.treat)
     }
   }

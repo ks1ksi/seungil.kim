@@ -5,6 +5,7 @@ import { icoFile, svgIcon } from '../tools/cheese/icon-files.mjs'
 import { ids, picks } from '../tools/cheese/catalog.mjs'
 import { portrait, CHIN, CX } from '../tools/cheese/portrait.mjs'
 import { tabMark, BRAND } from '../tools/cheese/mark.mjs'
+import { tabby, coat, UNIT } from '../tools/cheese/tabby.mjs'
 
 import atlas from '../src/face-atlas.mjs'
 
@@ -87,6 +88,32 @@ test('all three ICO entries decode to the intended sprite, including the bottom-
     offset += ico.readUInt32LE(p + 8)
   }
   assert.equal(offset, ico.length)
+})
+
+test('Cheese keeps both catchlights, a small head and a fixed jaw through the ear cycle', () => {
+  const still = tabby()
+  const widths = still.rows.map((row) => {
+    const ink = (c) => c === coat['#']
+    const first = row.findIndex(ink)
+    return first < 0 ? 0 : row.findLastIndex(ink) - first + 1
+  })
+  assert.ok(Math.max(...widths) / UNIT <= 22)
+  const rim = still.rows.slice(18, 26)
+  for (const [a, b] of [
+    [0, atlas.cx],
+    [atlas.cx, still.w],
+  ]) {
+    const eye = rim.flatMap((row) => row.slice(a, b))
+    assert.equal(eye.filter((c) => c === coat.x).length, 4)
+    assert.ok(eye.includes(coat.u))
+  }
+  for (const ear of [1, 2]) assert.deepEqual(tabby('front', ear).rows.slice(19), still.rows.slice(19))
+  assert.equal(new Set(atlas.frames.map((f) => f.join(','))).size, 15)
+  for (const size of [16, 32, 48, 96]) {
+    const { rows } = tabMark(size)
+    assert.equal(rows.length, size)
+    assert.ok(rows.every((row) => row.length === size))
+  }
 })
 
 test('all 192 portraits are unique, stay anchored at the chin and have no detached pixels', () => {

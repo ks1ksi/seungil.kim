@@ -77,10 +77,13 @@ export function createSound() {
       const pitch = [69, 71, 74, 76, 78, 81][(count - 1) % 6]
       note(pitch, now, 0.26, 0.063)
       note(pitch + 12, now + 0.065, 0.42, 0.045, 'sine')
+    } else if (name === 'pair') {
+      note(78, now, 0.26, 0.048)
+      note(86, now + 0.055, 0.34, 0.053, 'sine')
     } else if (name === 'arrive') {
       note([81, 83, 86, 88, 90, 93][count - 1], now, 0.24, 0.024, 'sine')
     } else if (name === 'lap') {
-      for (const [i, p] of [74, 78, 81, 85, 86].entries()) note(p, now + 0.115 * i, 0.75, 0.065)
+      for (const [i, p] of [74, 78, 81, 86].entries()) note(p, now + 0.09 * i, 0.48, 0.046)
     } else if (name === 'treat' || name === 'fish') {
       for (const [i, p] of [74, 81, 83].entries()) note(p, now + 0.08 * i, 0.24, 0.06, 'sine')
     } else if (name === 'fall') note(64, now, 0.24, 0.056, 'triangle', -13)

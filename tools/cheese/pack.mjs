@@ -1,17 +1,42 @@
-import { surface } from '../../src/pixels.mjs'
-import { head, wear } from './rig.mjs'
-import { BRAND } from './mark.mjs'
-import { W, H, CHIN, CX } from './portrait.mjs'
+import { tabby, CHIN, CX, HERO, UNIT } from './tabby.mjs'
+import { sitting, resting, kerchief } from './coat.mjs'
 
-// Build the chosen look into a small indexed sprite set. Identical pixel rows
-// are stored just once across the five poses and three expressions.
+// Read the finished artwork once at build time. No canvas readback at runtime.
+function raster(context) {
+  const { width, height } = context.canvas
+  const { data } = context.getImageData(0, 0, width, height)
+  return Array.from({ length: height }, (_, y) =>
+    Array.from({ length: width }, (_, x) => {
+      const i = 4 * (y * width + x)
+      if (!data[i + 3]) return null
+      return '#' + ((1 << 24) + (data[i] << 16) + (data[i + 1] << 8) + data[i + 2]).toString(16).slice(1)
+    })
+  )
+}
+
+// Identical pixel rows are stored just once across poses and expressions.
 export function faceAtlas() {
   const palette = {}
   const symbols = new Map()
   const lines = []
   const frames = []
-  const c = surface(W, H)
-  wear({ id: BRAND })
+  function encode(rows) {
+    return rows.map((pixels) => {
+      const row = pixels
+        .map((rgb) => {
+          if (!rgb) return '.'
+          if (!symbols.has(rgb)) {
+            const key = String.fromCharCode(65 + symbols.size)
+            symbols.set(rgb, key)
+            palette[key] = rgb
+          }
+          return symbols.get(rgb)
+        })
+        .join('')
+      const index = lines.indexOf(row)
+      return index === -1 ? lines.push(row) - 1 : index
+    })
+  }
   for (const [mode, ear] of [
     ['front', 0],
     ['front', 1],
@@ -20,40 +45,14 @@ export function faceAtlas() {
     ['air', 0],
   ]) {
     for (const emotion of ['normal', 'blink', 'smile']) {
-      c.clearRect(0, 0, W, H)
-      head(
-        c,
-        CX - 11,
-        CHIN - (mode === 'front' ? 22 : 19),
-        emotion === 'blink',
-        emotion === 'smile',
-        mode,
-        ear
-      )
-      const px = c.getImageData(0, 0, W, H).data
-      const frame = []
-      for (let y = 0; y < H; y++) {
-        let row = ''
-        for (let x = 0; x < W; x++) {
-          const i = (y * W + x) * 4
-          if (!px[i + 3]) {
-            row += '.'
-            continue
-          }
-          const rgb = '#' + ((1 << 24) + (px[i] << 16) + (px[i + 1] << 8) + px[i + 2]).toString(16).slice(1)
-          if (!symbols.has(rgb)) {
-            const key = String.fromCharCode(65 + symbols.size)
-            symbols.set(rgb, key)
-            palette[key] = rgb
-          }
-          row += symbols.get(rgb)
-        }
-        let index = lines.indexOf(row)
-        if (index === -1) index = lines.push(row) - 1
-        frame.push(index)
-      }
-      frames.push(frame)
+      frames.push(encode(tabby(mode, ear, emotion).rows))
     }
   }
-  return { id: BRAND, w: W, h: H, cx: CX, chin: CHIN, palette, lines, frames }
+  const parts = {
+    sit: encode(raster(sitting())),
+    rest: encode(raster(resting())),
+    plaid: encode(raster(kerchief(false))),
+    flower: encode(raster(kerchief(true))),
+  }
+  return { id: HERO, unit: UNIT, cx: CX, chin: CHIN, palette, lines, frames, parts }
 }

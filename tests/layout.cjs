@@ -101,6 +101,7 @@ async function check(engine) {
           const hud = ['.rk-home', '.rk-scarf', '.rk-sound', '.rk-pause', '.rk-city']
           inspect([...hud, 'h1', '.rk-job', '.rk-invitation', '.rk-cheese'])
           for (const a of document.querySelectorAll('nav a')) {
+            a.toggleAttribute('data-lit', true)
             const r = get(a),
               txt = get(a.querySelector('span')),
               i = get(a.querySelector('svg')),
@@ -111,9 +112,9 @@ async function check(engine) {
           }
           one('.rk-action').click()
           one('.rk-score b').textContent = '1000'
-          one('.rk-prize').hidden = false
-          one('.rk-prize').textContent = '♥ 츄르 자석 4.5s'
-          inspect([...hud, '.rk-course', '.rk-hint', '.rk-prize'])
+          if (one('.rk-hint, .rk-prize, .rk-outfit')) issues.push('gameplay message overlay')
+          one('.rk-course').setAttribute('data-double', '')
+          inspect([...hud, '.rk-course'])
           one('.rk-pause').click()
           inspect([...hud, '.rk-course', '.rk-finish', '.rk-invitation'])
           return [...new Set(issues)]

@@ -1,8 +1,9 @@
 import { rect, surface, halo, shine, clamp, lerp } from './pixels.mjs'
 import { paintStar, starIcon } from './sprites.mjs'
 
-const flightTime = 0.72
-const impactTime = 0.32
+// Arrive before the first of the six lights starts to fade.
+const flightTime = 0.46
+const impactTime = 0.22
 const ease = (t) => t * t * (3 - 2 * t)
 
 // Coordinates are measured from the common parent of the world and the links.
@@ -86,7 +87,7 @@ export class Flights {
     const q = ease((t - 0.16) / 0.84)
     // A swooping arc with a vertical approach to the selected link.
     const span = dest.x - x,
-      rise = 38 + 0.14 * Math.abs(span)
+      rise = 14 + 0.045 * Math.abs(span)
     const side = span > 0 ? 26 : -22
     const u = 1 - q
     return [x + span * (1 - u * u) + 3 * u * u * q * side, y + (dest.y - y) * q * q - 3 * q * u * rise]
@@ -133,7 +134,7 @@ export class Flights {
       }
       c.globalAlpha = 1
       const [x, y] = this.point(job, target, p)
-      const size = Math.round(2 * (lerp(16, target.size, p * p) + 3 * Math.sin(Math.PI * p)))
+      const size = Math.round(2 * (lerp(13, target.size, p) + Math.sin(Math.PI * p)))
       c.drawImage(this.stamp.canvas, Math.round(x - size / 2), Math.round(y - size / 2), size, size)
     }
   }

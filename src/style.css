@@ -359,6 +359,7 @@
 }
 #skyline-cat a[data-lit] .rk-slot {
   opacity: 1;
+  transform: scale(1.12);
   filter: drop-shadow(0 0 4px #ffbf38aa);
 }
 #skyline-cat a[data-catch] {
@@ -386,9 +387,7 @@
 #skyline-cat .rk-links a:active {
   transform: translateY(2px);
 }
-#skyline-cat .rk-course,
-#skyline-cat .rk-hint,
-#skyline-cat .rk-prize {
+#skyline-cat .rk-course {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
@@ -396,8 +395,6 @@
   text-shadow: 0 2px 0 #171130;
   color: #fff6dc;
   white-space: nowrap;
-}
-#skyline-cat .rk-course {
   display: flex;
   align-items: center;
   gap: 16px;
@@ -422,20 +419,14 @@
   text-align: left;
   font-weight: 500;
 }
-#skyline-cat .rk-hint {
-  top: 24%;
-  padding: 7px 13px;
-  font-size: clamp(12px, 1.54vw, 18px);
-  font-weight: bold;
-  background: #181334bb;
-  border-radius: 4px;
-  transition: opacity 180ms;
-}
-#skyline-cat .rk-prize {
-  top: 32%;
-  font-size: clamp(17px, 2.3vw, 30px);
-  font-weight: 750;
-  color: #ffe495;
+#skyline-cat .rk-course[data-double] .rk-score::after {
+  content: '×2';
+  font-size: 0.76em;
+  padding: 0 0.22em;
+  border-radius: 3px;
+  color: #12213b;
+  background: #92ffeb;
+  text-shadow: none;
 }
 #skyline-cat .rk-finish {
   margin-top: min(2.5vw, 32px);
@@ -557,13 +548,6 @@
   #skyline-cat .rk-score {
     gap: 2px;
   }
-  #skyline-cat .rk-hint {
-    top: 29%;
-    font-size: 12px;
-  }
-  #skyline-cat .rk-prize {
-    top: 39%;
-  }
   #skyline-cat .rk-finish {
     margin-top: 6vw;
   }
@@ -576,8 +560,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   #skyline-cat .rk-links svg,
-  #skyline-cat .rk-links a,
-  #skyline-cat .rk-hint {
+  #skyline-cat .rk-links a {
     transition: none;
   }
 }
@@ -645,20 +628,6 @@
   width: 30px;
   height: auto;
 }
-#skyline-cat .rk-outfit {
-  position: absolute;
-  right: var(--gutter);
-  top: calc(clamp(8px, 1.4vw, 28px) + 44px);
-  padding: 6px 9px;
-  font:
-    bold 12px/1.4 system-ui,
-    sans-serif;
-  color: #fff6cf;
-  background: #14122ff0;
-  border-radius: 4px;
-  pointer-events: none;
-  z-index: 4;
-}
 @media (max-width: 540px) {
   #skyline-cat:not([data-mode='ready']) .rk-course {
     left: 42%;
@@ -708,13 +677,6 @@
   #skyline-cat .rk-links {
     gap: 6px;
     padding: 9px 6px 10px;
-  }
-  #skyline-cat .rk-hint {
-    padding-inline: 6px;
-    font-size: 11px;
-  }
-  #skyline-cat .rk-prize {
-    font-size: 15px;
   }
 }
 
@@ -856,15 +818,6 @@ body {
   }
 }
 @media (max-height: 500px) and (orientation: landscape) {
-  #skyline-cat .rk-hint {
-    top: 47px;
-    padding: 4px 8px;
-    font-size: 12px;
-  }
-  #skyline-cat .rk-prize {
-    top: 74px;
-    font-size: 13px;
-  }
   #skyline-cat .rk-hud,
   #skyline-cat .rk-course {
     top: 0;

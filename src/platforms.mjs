@@ -14,7 +14,6 @@ const paw = [
   '..##..##..',
 ]
 const pointer = ['....##....', '...####...', '..######..', '.###..###.', '###....###']
-const bolt = ['..##..', '..##..', '..##..', '..##..', '..##..', '......', '..##..']
 // Recessed workshop walls sit in shadow beneath billboards and shops.
 function lowerFloors(c, width, y, seed) {
   const end = DEPTH + top
@@ -263,21 +262,46 @@ export function makeTile(kind, style, width) {
   return c.canvas
 }
 
+let barricade
 export function warning(c, x, y, t) {
-  // Only this striped barricade is solid. Keep it clear of skyline colours.
-  rect(c, x - 12, y - 4, 24, 4, edge)
-  rect(c, x - 8, y - 17, 4, 16, edge)
-  rect(c, x + 4, y - 17, 4, 16, edge)
-  rect(c, x - 12, y - 15, 25, 10, edge)
-  rect(c, x - 11, y - 14, 23, 8, '#ff693c')
-  for (let j = 0; j < 8; j++)
-    for (let i = 0; i < 23; i++) {
-      if ((i + j) % 9 < 4) rect(c, x - 11 + i, y - 14 + j, 1, 1, '#fff3ae')
+  if (!barricade) {
+    const art = surface(35, 37)
+    drawBarrier(art, 17, 37)
+    barricade = art.canvas
+  }
+  halo(c, x, y - 21, 35, '#ff2036', 0.58 + 0.23 * Math.sin(t * 6))
+  c.drawImage(barricade, x - 17, y - 37)
+}
+
+function drawBarrier(c, x, y) {
+  // A solid silhouette, reflective tape and a steady white centre keep the
+  // warning legible against both the sunset and illuminated train windows.
+  for (const d of [-1, 1]) {
+    rect(c, x + d * 9 - 4, y - 3, 9, 3, edge)
+    rect(c, x + d * 9 - 3, y - 21, 7, 20, edge)
+    rect(c, x + d * 9 - 1, y - 8, 3, 5, '#ffad27')
+    rect(c, x + d * 13 - 3, y - 22, 7, 7, edge)
+    rect(c, x + d * 13 - 1, y - 20, 3, 3, '#ffda49')
+  }
+  rect(c, x - 17, y - 17, 35, 13, edge)
+  rect(c, x - 15, y - 15, 31, 9, '#fb183a')
+  for (let j = 0; j < 9; j++) {
+    const dx = Math.floor(j / 2)
+    for (let i = -11; i < 15; i += 11) rect(c, x + i - dx, y - 15 + j, 5, 1, '#ffffee')
+  }
+  // Octagonal beacon with a fixed outline. Only its outer glow pulses.
+  for (const [size, cut, col] of [
+    [10, 5, edge],
+    [8, 4, '#fffbe6'],
+    [7, 3, '#ee1136'],
+  ]) {
+    for (let dy = -size; dy <= size; dy++) {
+      const dx = size - Math.max(0, Math.abs(dy) - size + cut)
+      rect(c, x - dx, y - 26 + dy, 2 * dx + 1, 1, col)
     }
-  rect(c, x - 7, y - 28, 15, 15, edge)
-  rect(c, x - 6, y - 27, 13, 13, '#e72949')
-  stamp(c, bolt, x - 3, y - 24, { '#': '#fffde1' })
-  halo(c, x, y - 21, 14, '#fd343f', 0.25 + 0.22 * Math.sin(t * 7))
+  }
+  rect(c, x - 1, y - 31, 3, 7, '#ffffff')
+  rect(c, x - 1, y - 23, 3, 3, '#ffffff')
 }
 
 export function launchMark(c, end, y, t, spring = false) {

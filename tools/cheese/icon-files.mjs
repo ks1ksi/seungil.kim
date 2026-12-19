@@ -22,7 +22,7 @@ function paths({ rows }) {
 
 export function svgIcon() {
   return (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="crispEdges">' +
+    '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" shape-rendering="crispEdges">' +
     '<style>#tiny{display:none}@media(max-width:23px){#tiny{display:inline}#main{display:none}}</style>' +
     '<g id="main">' +
     paths(tabMark(32)) +

@@ -6,6 +6,8 @@ import { paintStar } from '../../src/sprites.mjs'
 import { colors, blit, portrait, CX } from './portrait.mjs'
 import { spec } from './catalog.mjs'
 import { BRAND } from './mark.mjs'
+import { tabby, coat } from './tabby.mjs'
+import { kerchief } from './coat.mjs'
 
 // The same face is visible at three scales: a tiny mark, an app icon,
 // and a scarfed portrait peeking out over the roof of the social card.
@@ -35,8 +37,8 @@ const scarf = [
 ]
 const flowerPattern = ['..x..', '.xox.', 'xoyox', '.xox.', '..x..']
 function drawBust(c, id, opts, paws) {
-  const { cut } = spec(id)
-  const brush = colors(opts.tone || cut.coat)
+  const live = id === BRAND
+  const brush = live ? coat : colors(opts.tone || spec(id).cut.coat)
   const dark = brush['#']
   const cx = 20
   if (paws) {
@@ -48,6 +50,20 @@ function drawBust(c, id, opts, paws) {
       32,
       brush
     )
+    return
+  }
+  if (live) {
+    // Align the new portrait and neckerchief on the same 2x grid as the game.
+    c.save()
+    c.scale(0.5, 0.5)
+    oval(c, 40, 74, 26, 34, dark)
+    oval(c, 40, 74, 24, 32, coat.h)
+    oval(c, 40, 74, 20, 30, coat.c)
+    oval(c, 40, 74, 17, 27, coat.w)
+    for (const x of [17, 59]) rect(c, x, 62, 5, 3, coat.r)
+    c.drawImage(kerchief(opts.flower).canvas, 24, 43)
+    blit(c, tabby(), 12, 9)
+    c.restore()
     return
   }
   oval(c, cx, 36, 14, 15, dark)
@@ -72,16 +88,19 @@ function drawBust(c, id, opts, paws) {
 }
 
 function bust(id, opts, paws = false) {
-  const c = surface(41, 41)
+  const scale = id === BRAND ? 2 : 1
+  const c = surface(41 * scale, 41 * scale)
+  c.scale(scale, scale)
   drawBust(c, id, opts, paws)
   return c.canvas
 }
 
 export function appIcon(size, maskable = false, id = BRAND, opts = {}) {
   const c = surface(size, size, false)
-  const s = Math.floor(size / (maskable ? 49 : 39))
+  const span = id === BRAND ? (maskable ? 41 : 32) : maskable ? 49 : 39
+  const s = Math.floor(size / span)
   const x = Math.floor((size - s * 41) / 2)
-  const y = Math.floor((size - s * 30) / 2)
+  const y = Math.floor((size - s * (id === BRAND ? 32 : 30)) / 2)
   const bg = surface(48, 48, false)
   rect(bg, 0, 0, 48, 48, ramp(bg, 0, 0, 0, 48, ['#121538', '#343778', '#925497']))
   halo(bg, 24, 30, 29, '#ffa383', 0.34)
@@ -104,7 +123,7 @@ export function appIcon(size, maskable = false, id = BRAND, opts = {}) {
   }
   const rnd = random(3225)
   for (let i = 0; i < 40; i++) rect(c, rnd(-8, 48), rnd(-8, 39), 1, 1, '#ffedce66')
-  c.drawImage(bust(id, opts), 0, 0)
+  c.drawImage(bust(id, opts), 0, 0, 41, 41)
   c.restore()
   return c.canvas
 }

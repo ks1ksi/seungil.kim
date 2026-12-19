@@ -1,46 +1,44 @@
 import { rect, line, oval, stamp, clamp } from './pixels.mjs'
-import { head } from './face.mjs'
+import { head, coat, collar } from './face.mjs'
 export { head }
 
-// Warm ginger body in the shade below the bright A01 face, and ivory socks.
+// The moving limbs use the same ginger, cream and cinnamon as the baked poses.
 const fur = {
-  '#': '#321b2e',
-  a: '#e67b2d',
-  b: '#b45527',
-  t: '#ffc260',
-  w: '#fff7e0',
-  s: '#efd5b1',
-  h: '#f49c40',
+  '#': '#351d2d',
+  a: '#e1873f',
+  b: '#b5572b',
+  t: '#ffc474',
+  w: '#fffae7',
+  s: '#eac1a3',
+  h: '#f7a553',
 }
 
-function leg(c, a, b, x, y, col, spotted = false) {
-  line(c, a - 2, b - 2, x - 2, y - 2, fur['#'], 5)
-  rect(c, x - 1, y - 1, 5, 3, fur['#'])
-  line(c, a - 1, b - 1, x - 1, y - 1, col, 3)
-  if (spotted) rect(c, a - 1, b, 3, 3, fur.a)
-  rect(c, x, y, 3, 1, col)
-}
-function tail(c, x, y, t, idle) {
-  const ink = fur['#']
-  const pts = []
-  for (let i = 0; i <= 17; i++) {
-    const u = i / 17
-    const dx = idle ? Math.sin(u * Math.PI * 0.53) * 16 + Math.sin(t * 2.3) * u * 2 : 16 * u
-    const dy = idle
-      ? 2 * Math.sin(u * Math.PI) - u * u * (10 + 3.6 * Math.cos(t * 2.8))
-      : u * (Math.sin(u * 4.1 + t * 9) * 3.2 - 6)
-    pts.push([Math.round(x - dx), Math.round(y + dy)])
+// Lay the rings along a curve at the face's resolution. The tip curls back
+// slightly when seated and follows the pelvis through each running stride.
+function tail(c, x, y, t, rise) {
+  const rest = rise === undefined
+  c.save()
+  c.scale(0.5, 0.5)
+  const points = []
+  for (let j = 0; j <= 30; j++) {
+    const u = j / 30
+    const dx = rest ? Math.sin(u * 1.82) * 16 + Math.sin(t * 2.3) * u * 2 : (19 - Math.abs(rise) * 0.47) * u
+    const dy = rest
+      ? 3 * Math.sin(u * Math.PI) - u * u * (8 + 3.6 * Math.cos(t * 2.8))
+      : -2 * Math.sin(u * 5.3) + Math.sin(u * 5 + t * 7.3) * 1.8 * u - rise * u * u
+    points.push([Math.round(2 * (x - dx)), Math.round(2 * (y + dy))])
   }
-  for (const border of [true, false]) {
-    for (let i = 1; i < pts.length; i++) {
-      const [x0, y0] = pts[i - 1],
-        [x1, y1] = pts[i]
-      const thick = border ? 5 : 3
-      const k = border ? 2 : 1
-      const tint = i > 15 ? fur.b : i % 5 <= 1 ? fur.b : fur.h
-      line(c, x0 - k, y0 - k, x1 - k, y1 - k, border ? ink : tint, thick)
+  for (const edge of [true, false]) {
+    for (const [j, [px, py]] of points.entries()) {
+      const r = (edge ? 5 : 4) - Number(j >= 16) - Number(j >= 29)
+      const band = j >= 26 || j % 8 < 3
+      const ink = edge ? fur['#'] : band ? fur.b : fur.h
+      rect(c, px - r, py - r + 1, r * 2 + 1, r * 2 - 1, ink)
+      rect(c, px - r + 1, py - r, r * 2 - 1, r * 2 + 1, ink)
+      if (!edge && !band) rect(c, px, py - r, 2, 1, fur.t)
     }
   }
+  c.restore()
 }
 
 export function drawScarfButton(c, flower) {
@@ -101,47 +99,15 @@ function scarf(c, x, y, t, airborne, flower) {
       rect(c, x - j, y + dy + 2, 1, 1, '#8f2647')
     }
   }
-  for (let j = 0; j < 19; j++) {
-    const dy = Math.round(3 - Math.abs(j - 9) * 0.355)
-    const xx = x + j,
-      yy = y + dy - 1
-    rect(c, xx, yy, 1, 7, '#371737')
-    if (flower) {
-      rect(c, xx, yy, 1, 6, '#fff1b9')
-      rect(c, xx, yy + 4, 1, 2, '#fff9ee')
-      if (j % 6 === 2 || j % 6 === 4) rect(c, xx, yy + 2, 1, 2, '#ffb819')
-      if (j % 6 === 3) {
-        rect(c, xx, yy + 1, 1, 4, '#ffcf32')
-        rect(c, xx, yy + 2, 1, 2, '#f67528')
-      }
-      if (j % 6 === 1) rect(c, xx, yy + 3, 1, 2, '#43a887')
-      if (j % 3 === 0) rect(c, xx, yy + 5, 1, 2, '#ffe7cb')
-    } else {
-      rect(c, xx, yy, 1, 6, j % 6 < 2 ? '#282650' : '#da2840')
-      rect(c, xx, yy + 1, 1, 1, j % 6 < 2 ? '#655177' : '#ff6060')
-      rect(c, xx, yy + 3, 1, 1, '#3c2440')
-      if (j % 6 === 2) rect(c, xx, yy, 1, 3, '#ffb27a')
-    }
-  }
+  collar(c, x, y - 1, flower)
 }
 
 function lieDown(c, x, y, t, blink, happy, flower) {
-  tail(c, x - 16, y - 5, t, true)
-  oval(c, x - 5, y - 8, 19, 9, fur['#'])
-  oval(c, x - 5, y - 8, 18, 8, fur.h)
-  oval(c, x, y - 4, 13, 4, fur.w)
-  for (let i = 0; i < 5; i++) {
-    const xx = x - 18 + i * 4,
-      yy = y - 15 + (i < 2 ? 2 : 0)
-    line(c, xx, yy, xx + 2, yy + 4, fur.b, 2)
-  }
-  leg(c, x - 12, y - 3, x - 6, y - 1, fur.s)
-  // The cheek rests forward over the bib, leaving its fold visible at the neck.
-  scarf(c, x - 4, y - 13, t, false, flower)
-  leg(c, x + 4, y - 3, x + 14, y - 1, fur.s)
-  leg(c, x + 10, y - 4, x + 22, y - 2, fur.w, true)
-  leg(c, x + 22, y - 2, x + 23, y + 4, fur.w)
-  head(c, x + 1, y - 26 - Number(Math.sin(t * 3) > 0), blink, happy)
+  tail(c, x - 16, y - 5, t)
+  coat(c, x, y + 1, true)
+  const lift = Number(Math.sin(t * 3) > 0)
+  scarf(c, x - 3, y - 14 - lift, t, false, flower)
+  head(c, x + 2, y - 27 - lift, blink, happy)
 }
 
 // One 36-pixel gallop. Four offset sets of paws move 3 pixels backwards for
@@ -212,52 +178,28 @@ export function stride(distance, flying, vy, landed = 0, takeoff = null) {
   return { near, back }
 }
 
-function motionTail(c, x, y, rise, t) {
-  const pts = [[x, y]]
-  for (let j = 1; j <= 19; j++) {
-    const u = j / 19
-    const flick = Math.sin(u * Math.PI * 1.6 + t) * 1.8 * u
-    const curve = u < 0.6 ? -2 * Math.sin(5.3 * u) : 0
-    const px = x - Math.round((19 - Math.abs(rise) * 0.47) * u)
-    const py = y + Math.round(curve + flick - rise * u * u)
-    pts.push([px, py])
-  }
-  for (const outline of [true, false]) {
-    const w = outline ? 5 : 3,
-      d = outline ? 2 : 1
-    for (let j = 1; j < pts.length; j++) {
-      const [u, v] = pts[j - 1],
-        [x1, y1] = pts[j]
-      const band = j >= 18 || (j + 1) % 6 <= 1
-      const ink = outline ? fur['#'] : band ? fur.b : fur.h
-      line(c, u - d, v - d, x1 - d, y1 - d, ink, w)
-      if (!outline && !band) rect(c, x1, y1 - 1, 1, 1, fur.t)
-    }
-  }
-}
-
 function runningLeg(c, sx, sy, x, y, front, near) {
-  // The wrist stays above the toe. The front elbow folds backward and the
-  // back leg folds forward, so the two pairs never look like straight sticks.
-  const depth = near ? fur.w : '#dbaca0'
+  // Shoulder, elbow, ankle and the rounded white toe. The last row of the
+  // toe stays on the same world pixel for the whole contact interval.
+  const depth = near ? fur.w : '#e1b3a0'
   const upper = front ? depth : near ? fur.a : '#ae552c'
-  const jx = Math.round(sx * 0.56 + x * 0.44) + (front ? -2 : 2)
-  const jy = Math.round((sy + y - 2) / 2)
-  const ankle = Math.min(y - 2, Math.max(jy + 2, y - 4))
-  const ax = front ? x : x - 2
+  const jx = Math.round(sx * 0.56 + x * 0.44) + (front ? -4 : 4)
+  const jy = Math.round((sy + y - 5) / 2)
+  const ankle = Math.min(y - 5, Math.max(jy + 3, y - 9))
+  const ax = front ? x : x - 4
   for (const edge of [true, false]) {
-    const r = edge ? 2 : 1,
-      thick = r * 2 + 1
+    const r = edge ? 4 : 3
     const top = edge ? fur['#'] : upper
     const end = edge ? fur['#'] : depth
-    line(c, sx - r, sy - r, jx - r, jy - r, top, thick)
-    line(c, jx - r, jy - r, ax - r, ankle - r, end, thick)
-    line(c, ax - r, ankle - r, x - r, y - 2 - r, end, thick)
-    rect(c, x - r, y - 2 - r, 4 + r, 2 + r, end)
+    line(c, sx - r, sy - r, jx - r, jy - r, top, 2 * r + 1)
+    line(c, jx - r, jy - r, ax - r, ankle - r, end, 2 * r + 1)
+    line(c, ax - r, ankle - r, x - r, y - 4 - r, end, 2 * r + 1)
+    oval(c, x + 2, y - 4, r + 2, r, end)
   }
   if (near) {
-    rect(c, x + 1, y - 3, 2, 1, '#ffdfb5')
-    if (front) rect(c, ax - 1, ankle - 1, 2, 2, fur.h)
+    rect(c, x + 4, y - 2, 1, 2, fur.s)
+    rect(c, x + 1, y - 1, 1, 1, fur.s)
+    if (front) rect(c, ax - 2, ankle - 1, 4, 3, fur.h)
   }
 }
 
@@ -275,31 +217,40 @@ function movingCheese(c, x, y, t, pose, vy, landed, flower, happy, distance, tak
     : y - 18 - Math.round((height + lift + 13) * 0.5) + Math.round(landing * 0.7)
   const hipY = Y + (flying ? Math.round(-clamp(vy / 105, -2, 2)) : Math.min(0, reach))
   const ink = fur['#']
-  motionTail(c, hips - 5, hipY, rise, t * 7.3)
-  runningLeg(c, hips, hipY + 2, x + back[2], y + back[3], false, false)
-  runningLeg(c, shoulder, Y + 2, x + back[0], y + back[1], true, false)
-  // A springy arched back and a white underside, with amber tabby stripes
-  // that remain attached to the spine during compression and extension.
-  const center = x - 3,
-    width = 14 + reach
-  oval(c, center, Y, width + 1, 8, ink)
-  oval(c, center, Y, width, 7, fur.h)
-  oval(c, hips, hipY, 7, 7, ink)
-  oval(c, hips, hipY, 6, 6, fur.h)
-  oval(c, center + 1, Y + 3, width - 2, 4, fur.w)
-  for (let j = 0; j < 4; j++) {
-    const xx = hips - 2 + j * (reach === 2 ? 5 : 4)
-    const yy = Y - 6 + (j === 0 ? 2 : 0)
-    line(c, xx, yy, xx + 1, yy + (j === 2 ? 4 : 3), fur.b, 2)
+  tail(c, hips - 5, hipY, t, rise)
+  c.save()
+  c.scale(0.5, 0.5)
+  const hip = 2 * hips,
+    chest = 2 * shoulder
+  const rear = 2 * hipY,
+    spine = 2 * Y
+  const paw = (fore, near, dx, dy) =>
+    runningLeg(c, fore ? chest : hip, (fore ? spine : rear) + 5, 2 * (x + dx), 2 * (y + dy) + 1, fore, near)
+  paw(false, false, back[2], back[3])
+  paw(true, false, back[0], back[1])
+  const center = 2 * x - 6,
+    width = 28 + 2 * reach
+  oval(c, center, spine, width + 2, 16, ink)
+  oval(c, hip, rear, 15, 15, ink)
+  oval(c, center, spine, width, 14, fur.h)
+  oval(c, hip, rear, 13, 13, fur.h)
+  oval(c, center, spine - 8, width - 4, 5, fur.t)
+  oval(c, center + 2, spine + 7, width - 3, 7, fur.w)
+  for (let j = 0; j < 5; j++) {
+    const xx = hip - 6 + j * (8 + reach)
+    const yy = spine - 12 + (j === 0 ? 4 : j === 1 ? 1 : 0)
+    line(c, xx, yy, xx + 4, yy + 5, fur.b, 3)
+    line(c, xx + 5, yy + 6, xx + 6, yy + 10 - (j % 2) * 3, fur.a, 2)
   }
-  runningLeg(c, hips, hipY + 3, x + bx, y + by, false, true)
-  runningLeg(c, shoulder, Y + 2, x + fx, y + fy, true, true)
-  oval(c, hips, hipY + 2, 5, 4, fur.h)
-  rect(c, hips - 4, hipY + 1, 4, 1, fur.b)
-  rect(c, hips - 4, hipY + 3, 3, 1, fur.b)
-  oval(c, shoulder, Y + 2, 5, 4, fur.w)
-  rect(c, shoulder - 1, Y + 3, 3, 2, fur.h)
-  scarf(c, headX - 4, headY + 15, t, true, flower)
+  paw(false, true, bx, by)
+  paw(true, true, fx, fy)
+  oval(c, hip, rear + 4, 11, 8, fur.h)
+  line(c, hip - 10, rear, hip, rear + 3, fur.b, 2)
+  line(c, hip - 10, rear + 5, hip - 2, rear + 7, fur.b, 2)
+  oval(c, chest, spine + 4, 10, 9, fur.w)
+  oval(c, chest, spine + 7, 3, 2, fur.h)
+  c.restore()
+  scarf(c, headX - 3, headY + 15, t, true, flower)
   const blink = (t + 0.45) % 5.3 < 0.07
   head(c, headX, headY, blink, happy, flying && vy < 70 ? 'air' : 'side')
 }
@@ -320,23 +271,14 @@ export function paintCat(
   const x = Math.round(px),
     y = Math.round(py) - 1
   const blink = (t + 1.2) % 4.4 < 0.125 || (t + 0.95) % 9.7 < 0.08
-  if (pose === 'rest') return lieDown(c, x, y - 1, t, blink, happy, flower)
+  if (pose === 'rest') return lieDown(c, x, y, t, blink, happy, flower)
   if (pose !== 'sit') return movingCheese(c, x, y, t, pose, vy, landed, flower, happy, distance, takeoff)
   const bodyY = y - 10 + Number(Math.sin(t * 3.1) > 0.2)
   const headX = x - 11,
     headY = bodyY - 29
-  tail(c, x - 11, bodyY + 3, t, true)
-  oval(c, x - 1, bodyY - 2, 11, 11, fur['#'])
-  oval(c, x - 1, bodyY - 2, 10, 10, fur.h)
-  oval(c, x + 3, bodyY - 1, 6, 9, fur.w)
-  oval(c, x - 7, bodyY + 1, 7, 7, fur['#'])
-  oval(c, x - 7, bodyY + 1, 6, 6, fur.h)
-  rect(c, x - 12, bodyY - 1, 5, 2, fur.b)
-  rect(c, x - 13, bodyY + 2, 4, 1, fur.b)
-  rect(c, x - 10, bodyY + 4, 4, 1, fur.b)
-  for (const dx of [-8, -1, 6]) leg(c, x + dx, y - 5, x + dx, y - 2, fur.w, dx === -1)
-  rect(c, x, y - 9, 7, 4, fur.w)
-  scarf(c, headX + 2, headY + 19, t, false, flower)
+  tail(c, x - 11, bodyY + 3, t)
+  coat(c, x, y + 1, false)
+  scarf(c, x - 8, headY + 20, t, false, flower)
   const cycle = t % 18.2
   const ear = happy ? 0 : cycle > 5.86 && cycle < 6.48 ? 2 : cycle > 5.72 && cycle < 6.62 ? 1 : 0
   head(c, headX, headY, blink, happy, 'front', ear)

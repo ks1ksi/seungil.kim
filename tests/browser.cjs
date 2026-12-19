@@ -1,7 +1,7 @@
 const { pathToFileURL } = require('node:url')
 const assert = require('node:assert/strict')
 const pw = require('playwright-core')
-const url = pathToFileURL(process.cwd() + '/dist/index.html').href
+const url = process.argv[2] || pathToFileURL(process.cwd() + '/dist/index.html').href
 const seed = 75641872
 
 // Use only public controls, with an identical random seed in all engines.
@@ -18,8 +18,9 @@ async function course(engine, phone, jumps) {
     })
     const issues = []
     page.on('pageerror', (e) => issues.push(e.message))
+    const origin = new URL(url).origin
     page.on('request', (r) => {
-      if (/^https?:/.test(r.url())) issues.push(r.url())
+      if (/^https?:/.test(r.url()) && new URL(r.url()).origin !== origin) issues.push(r.url())
     })
     await page.addInitScript((n) => {
       Math.random = () => n / 4294967296
@@ -56,7 +57,7 @@ async function course(engine, phone, jumps) {
       await page.clock.runFor(end - ms)
       ms = end
     }
-    await advance(0.5)
+    await advance(0.41)
     assert.equal(await score(), 1)
     assert.equal(await el('a[data-lit]').count(), 0)
     await touch('.rk-pause')
@@ -66,18 +67,32 @@ async function course(engine, phone, jumps) {
     assert.equal(await el('.rk-speed').innerText(), speed)
     assert.equal(await el('a[data-lit]').count(), 0)
     await touch('.rk-action')
-    await advance(1.19)
+    await advance(0.97)
     assert.equal(await el('a[data-lit]').count(), 1)
+    assert.equal(await el('.rk-prize, .rk-hint, .rk-outfit').count(), 0)
+    const milestones = [
+      [5.51, 6, 6, true],
+      [6.33, 8, 4, true],
+      [8.76, 15, 0, false],
+      [10.41, 21, 3, false],
+    ]
     for (const t of jumps.slice(1)) {
+      while (milestones.length && milestones[0][0] <= t) {
+        const [time, total, lights, bonus] = milestones.shift()
+        await advance(time)
+        assert.equal(await score(), total, 'score at ' + time)
+        assert.equal(await el('nav a[data-lit]').count(), lights, 'lights at ' + time)
+        assert.equal(await el('.rk-course[data-double]').count(), Number(bonus))
+      }
       await advance(t)
       assert.equal(await mode(), 'running', 'unexpected game over at ' + t)
-      if (t > 4 && t < 7) assert.ok(await el('.rk-prize').isVisible())
       await jump()
     }
-    await advance(32)
-    assert.equal(await score(), 51)
-    assert.equal(await el('nav a[data-lit]').count(), 6)
-    assert.ok(parseFloat(await el('.rk-speed').innerText()) > 1.74)
+    await advance(32.17)
+    assert.equal(milestones.length, 0)
+    assert.equal(await score(), 93)
+    assert.equal(await el('nav a[data-lit]').count(), 4)
+    assert.ok(parseFloat(await el('.rk-speed').innerText()) > 2)
     await advance(36)
     assert.equal(await mode(), 'over')
     const final = await score()

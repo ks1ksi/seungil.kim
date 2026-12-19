@@ -1,6 +1,6 @@
 const { chromium, webkit, firefox } = require('playwright-core'),
   assert = require('node:assert/strict')
-const url = require('node:url').pathToFileURL(process.cwd() + '/dist/index.html').href
+const url = process.argv[2] || require('node:url').pathToFileURL(process.cwd() + '/dist/index.html').href
 async function inspect(engine) {
   const b = await engine.launch(engine === chromium ? { executablePath: engine.executablePath() } : {})
   try {
@@ -21,7 +21,7 @@ async function inspect(engine) {
     await page.clock.runFor(160)
     await el('.rk-cheese').waitFor({ state: 'visible' })
     assert.equal(await el('.rk-name').evaluate((img) => img.complete && img.naturalWidth === 168), true)
-    assert.ok(await el('.rk-sky').evaluate((canvas) => canvas.width === 236 && canvas.height > 300))
+    assert.ok(await el('.rk-sky').evaluate((canvas) => canvas.width === 472 && canvas.height > 600))
     assert.equal(await el('.rk-pause').getAttribute('aria-pressed'), 'true')
     await page.keyboard.press('Space')
     await page.clock.runFor(505)
