@@ -19,6 +19,12 @@ test('the browser, homescreen and sharing artwork are complete and versioned tog
     ...html.matchAll(/<link rel="(icon|apple-touch-icon|manifest)" [^>]*?href="\/([^"?]+)\?v=([^"]+)">/g),
   ]
   assert.equal(links.length, 7)
+  // Let the native PNGs own the small tab sizes. Listing both the ICO and the
+  // SVG at these sizes caused duplicate favicon downloads in Chromium.
+  const sizes = [...html.matchAll(/<link rel="icon" [^>]*?sizes="([^"]+)"/g)].flatMap((match) =>
+    match[1].split(' ')
+  )
+  assert.deepEqual(sizes.sort(), ['16x16', '32x32', '48x48', '64x64', '96x96', '128x128', '256x256'].sort())
   for (const [, role, path, rev] of links) {
     assert.ok(asset(path).length, role + ' ' + path)
     assert.equal(rev, revision)
