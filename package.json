@@ -3,18 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node tools/page.mjs",
-    "build:wasm": "node tools/wasm.mjs && npm run build",
-    "standalone": "node tools/standalone.mjs",
-    "test": "node tools/check.mjs && node --test test/*.test.mjs",
-    "test:browser": "node tools/browser-check.mjs",
-    "bench": "node tools/bench.mjs",
-    "bench:worker": "node tools/worker-bench.mjs",
-    "test:layout": "node tools/layout-check.mjs",
-    "test:all": "npm test && npm run test:browser && npm run test:audio && npm run test:edges && npm run test:layout",
-    "test:audio": "node tools/audio-check.mjs",
-    "test:edges": "node tools/edge-check.mjs",
-    "verify:live": "node tools/verify.mjs"
+    "build": "node tools/build.mjs",
+    "build:art": "node tools/cards.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:art": "node tests/pixels.cjs",
+    "test:browser": "node tests/browser.cjs && node tests/access.cjs",
+    "test:layout": "node tests/layout.cjs chromium webkit firefox",
+    "test:all": "npm test && npm run test:art && npm run test:browser && npm run test:layout",
+    "verify:live": "node tools/verify.mjs",
+    "standalone": "node tools/build.mjs --standalone",
+    "bench": "node tools/bench.mjs"
   },
   "engines": {
     "node": ">=20"

@@ -4,24 +4,12 @@
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
 
-/*.js
-  Cache-Control: public, max-age=31536000, immutable
+/assets/*
+  Cache-Control: public, max-age=86400
+  X-Content-Type-Options: nosniff
 
-/*.svg
-  Cache-Control: public, max-age=31536000, immutable
+/robots.txt
+  Cache-Control: public, max-age=3600
 
-/assets/orbit.jpg
-  Cache-Control: public, max-age=604800
-
-/assets/*.avif
-  Cache-Control: public, max-age=31536000, immutable
-
-/assets/*.webp
-  Cache-Control: public, max-age=31536000, immutable
-
-/fonts/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/planet.frag
-  Content-Type: text/plain; charset=utf-8
-  Cache-Control: public, max-age=31536000, immutable
+/sitemap.xml
+  Cache-Control: public, max-age=3600

@@ -1,0 +1,198 @@
+import { paintCat } from './cheese.mjs'
+import { clamp, rect, oval, shine, random } from './pixels.mjs'
+import { skyScene } from './sky.mjs'
+import { cityScene } from './city.mjs'
+import { paintStar, drawSnack, drawHeart } from './sprites.mjs'
+import { makeTile, launchMark, warning } from './platforms.mjs'
+import { ROOF_TOP } from './roofs.mjs'
+
+const confetti = ['#ff9b99', '#ffc94f', '#82eddf', '#f8f1d0', '#aaa6ff']
+export class Scene {
+  constructor(canvas) {
+    this.canvas = canvas
+    this.c = canvas.getContext('2d', { alpha: false })
+    // Retired platforms and their raster art can be collected together.
+    this.roofs = new WeakMap()
+    this.liftBases = new Map()
+    this.bursts = []
+    this.random = random(99)
+    this.flower = false
+    this.petAt = -100
+    this.dust = Array.from({ length: 22 }, () => [this.random(), this.random(), this.random()])
+  }
+  resize(width, height) {
+    if (!(width > 0 && height > 0)) return
+    const shape = clamp(width / height, 0.32, 4.5)
+    const w = Math.round(clamp(288 * shape, 236, 1260))
+    const h = Math.round(w / shape)
+    if (w === this.w && h === this.h) return
+    this.h = this.canvas.height = h
+    this.w = this.canvas.width = w
+    this.c.imageSmoothingEnabled = false
+    this.ground = h - Math.min(110, Math.round(h * 0.215))
+    const horizon = this.ground - 64
+    this.anchor = Math.round(clamp(w * 0.208, 47, 164))
+    this.sky = skyScene(w, h, horizon)
+    this.city = cityScene(w, h, horizon, this.ground)
+  }
+  fx(kind, run, roof, t) {
+    const x = roof?.x ?? run.x
+    const y = roof?.y ?? run.y
+    switch (kind) {
+      case 'jump':
+      case 'land':
+        this.burst(t, x, y, 6, 20, 0.24, ['#ffddb7', '#ffdfd3', '#ffbaa8'], true)
+        break
+      case 'spring':
+        this.burst(t, x, y, 16, 64, 0.43, ['#f1fff6', '#87fff0', '#45cdeb'], true)
+        break
+      case 'double':
+        this.burst(t, x, y, 10, 43, 0.33, ['#fcceb6', '#ffe678', '#fcfbeb'])
+        break
+      case 'collect':
+        this.burst(t, x, y, 19, 54, 0.5, ['#ffbe46', '#ffea87', '#fffddc'])
+        break
+      case 'treat':
+      case 'fish':
+        this.burst(t, x, y, 16, 40, 0.6, kind === 'fish' ? ['#ffeb89', '#ffb350'] : ['#fe6189', '#ffcebc'])
+        break
+      case 'lap':
+        for (let i = 0; i < 3; i++) {
+          const dx = this.w * (0.1 + 0.81 * ((0.45 * i + 0.65) % 1))
+          this.burst(
+            t + i * 0.21,
+            x + dx - this.anchor + run.speed * (0.33 + i * 0.21),
+            -this.ground * this.random(0.41, 0.81),
+            29,
+            53,
+            1.05,
+            confetti
+          )
+        }
+        break
+    }
+  }
+  burst(t, x, y, count, speed, life, colors, ground = false) {
+    for (let i = 0; i < count; i++) {
+      const a = this.random(0, 6.28)
+      const v = this.random(speed * 0.3, speed * 1.1)
+      this.bursts.push({
+        t,
+        x,
+        y,
+        dx: Math.cos(a) * v,
+        dy: ground ? -Math.abs(Math.sin(a)) * v : Math.sin(a) * v - 10,
+        life: this.random(life * 0.65, life),
+        col: colors[i % colors.length],
+        flash: !ground && i % 6 === 0,
+      })
+    }
+  }
+  tile(roof, scroll, y) {
+    let sprite = this.roofs.get(roof)
+    if (!sprite) {
+      sprite = makeTile(roof.kind, roof.style, roof.end - roof.start)
+      this.roofs.set(roof, sprite)
+    }
+    const x = roof.start - scroll - 2
+    this.c.drawImage(sprite, x, y - ROOF_TOP)
+    if (roof.kind === 'lift') {
+      const width = roof.end - roof.start
+      if (!this.liftBases.has(width)) this.liftBases.set(width, makeTile('foundation', 1, width))
+      this.c.drawImage(this.liftBases.get(width), x, this.ground + roof.baseY + 33 - ROOF_TOP)
+    }
+  }
+  paint(run, t, calm = false) {
+    if (!this.w) return
+    const { c, w, h, ground, anchor } = this
+    const scroll = Math.round(run.x) - anchor
+    const ready = run.status === 'ready'
+    const cycle = run.x % 10800
+    const phase = clamp(Math.min(cycle - 540, 10080 - cycle) / 2720, 0, 1)
+    const night = phase * phase * (3 - 2 * phase)
+    this.sky(c, t, night)
+    this.city(c, t, run.x, night)
+    // Tiny amber particles in the warmer air above the rooftops.
+    for (const [x, y, u] of this.dust) {
+      const px = (w + ((x * w - 2.5 * t - run.x * 0.5) % w)) % w
+      const py = ground - 6 - y * 65 + 3 * Math.sin(t * 1.4 + u * 22)
+      c.globalAlpha = 0.18 + Math.sin(t * 1.2 + 13 * u) ** 2 * 0.57
+      rect(c, px, py, 1, 1, '#ffedac')
+    }
+    c.globalAlpha = 1
+    for (const r of run.roofs) {
+      const left = r.start - scroll,
+        end = r.end - scroll
+      if (left > w + 20) break
+      if (end + r.gap < -20) continue
+      const y = Math.round(ground + r.y)
+      if (end >= -5) {
+        this.tile(r, scroll, y)
+        if (r.upper) this.tile(r.upper, scroll, ground + r.upper.y)
+        if (r.pad || r.wide) launchMark(c, end, y, t, r.pad)
+        if (r.barrier) warning(c, r.barrier - scroll, y, t)
+      }
+      for (const item of r.items) {
+        const sx = item.x - scroll
+        if (item.taken || sx < -20 || sx > w + 20) continue
+        if (ready && w / h > 1.92 && Math.abs(sx - w / 2) < w * 0.2) continue
+        if (item.kind === 'star') paintStar(c, sx, ground + item.y, t + item.x * 0.056)
+        else drawSnack(c, item.kind, sx, ground + item.y, t)
+      }
+    }
+    const bonk = run.cause === 'barrier'
+    if (run.status !== 'over' || bonk) {
+      const y = ground + run.y
+      if (run.ground) oval(c, anchor - 2, y, 14, 1, '#2d133f91')
+      const petted = t - this.petAt
+      const rest =
+        ready && !calm && ((petted > 1.7 && petted < 3.55) || (petted > 5 && t % 13 > 8.5 && t % 13 < 12.3))
+      const pose = rest ? 'rest' : ready || bonk ? 'sit' : run.ground ? 'run' : 'jump'
+      if (run.magnet > 0 && !calm) {
+        for (let i = 0; i < 4; i++) {
+          const k = (t * 2.1 + i * 0.25) % 1
+          c.globalAlpha = 1 - k
+          drawHeart(c, anchor - 17 - k * 37, y - 13 - k * 18 + Math.sin(t * 8 + i * 2) * 4)
+        }
+        c.globalAlpha = 1
+      }
+      paintCat(
+        c,
+        anchor,
+        y,
+        t,
+        pose,
+        run.vy,
+        run.landed,
+        this.flower,
+        ready && petted < 1.7,
+        run.strideX,
+        run.takeoff
+      )
+      c.globalAlpha = 1
+      if (bonk)
+        for (let i = 0; i < 3; i++) {
+          const a = (i * Math.PI * 2) / 3 + t * 4
+          shine(c, anchor + Math.cos(a) * 14, y - 42 + Math.sin(a) * 4, 2, '#fff9ac', '#ffbb54')
+        }
+      if (petted < 1.35 && ready) {
+        const hx = Math.round(anchor + 23 + Math.sin(petted * 5) * 3)
+        const hy = Math.round(y - 32 - petted * 12)
+        drawHeart(c, hx, hy)
+      }
+    }
+    if (!calm) {
+      for (const p of this.bursts) {
+        const life = t - p.t
+        if (life < 0 || life > p.life) continue
+        const x = p.x - scroll + p.dx * life,
+          y = p.y + ground + p.dy * life + 30 * life * life
+        c.globalAlpha = 1 - (life / p.life) ** 2
+        if (p.flash) shine(c, x, y, 2, p.col)
+        else rect(c, x, y, life > 0.25 ? 1 : 2, 2, p.col)
+      }
+      c.globalAlpha = 1
+    }
+    if (this.bursts.length) this.bursts = this.bursts.filter((p) => t - p.t <= p.life)
+  }
+}

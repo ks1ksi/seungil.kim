@@ -1,73 +1,68 @@
-// Bundle ES modules into the same deferred scripts for HTTP and file://.
-import { buildSync, transformSync } from 'esbuild';
-import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
-import { basename } from 'node:path';
-import { verifyKernel } from './wasm.mjs';
-import { skies } from '../source/scene/sky.js';
+import { buildSync, transformSync } from 'esbuild'
+import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { brotliCompressSync } from 'node:zlib'
+import { resolve } from 'node:path'
 
-export const scripts = ['scene.js', 'interface.js', 'sound.js'];
+const source = (name) => readFileSync('src/' + name, 'utf8').trim()
+const icons = ['assets/cheese.png', 'assets/cheese-touch.png', 'assets/rooftops.png']
 
-export function revision(path, files) {
-  const body = files.get(path) ?? readFileSync('dist/' + path);
-  return createHash('sha256').update(body).digest('hex').slice(0, 12);
-}
-export function versioned(path, files) {
-  return path + '?v=' + revision(path, files);
-}
-
-function bundle(entries, define) {
-  return buildSync({
-    entryPoints: entries.map((name) => 'source/' + name),
+export function render({ standalone = false } = {}) {
+  const js = buildSync({
+    entryPoints: ['src/web.mjs'],
     bundle: true,
-    platform: 'browser',
-    format: 'iife',
-    loader: { '.wasm': 'binary', '.webp': 'dataurl' },
-    target: 'es2019',
-    charset: 'utf8',
     write: false,
-    outdir: 'dist',
+    format: 'iife',
+    charset: 'utf8',
     minify: true,
+    target: 'es2020',
     legalComments: 'none',
-    define,
-  }).outputFiles;
-}
-
-export function skyPreload(files) {
-  const urls = Object.fromEntries(
-    Object.entries(skies).map(([tier, path]) => [tier, versioned(path, files)])
-  );
-  return bundle(['preload.js'], { __ORBIT_SKIES__: JSON.stringify(urls) })[0].text.trim();
-}
-
-export function runtime() {
-  const files = new Map([['planet.frag', readFileSync('source/planet.frag', 'utf8')]]);
-  function compile(entries, define = {}) {
-    for (const file of bundle(entries, define))
-      files.set(basename(file.path), '/* Generated from source/ by npm run build. */\n' + file.text);
-  }
-  // Build leaf resources first, so a worker or shader edit also invalidates
-  // its caller. A CSS-only edit leaves every JS and image URL intact.
-  verifyKernel();
-  compile(['software.js']);
-  const dynamic = [
-    ...files.keys(),
-    ...readdirSync('dist/assets', { recursive: true })
-      .filter((path) => /\.(webp|avif)$/.test(path) && !/(thumb|satellite)\.webp$/.test(path))
-      .map((path) => 'assets/' + path.replaceAll('\\', '/'))
-      .sort(),
-  ];
-  const hashes = Object.fromEntries(dynamic.map((path) => [path, revision(path, files)]));
-  compile(scripts, { __ORBIT_HASHES__: JSON.stringify(hashes) });
-  return files;
-}
-
-export function stylesheet(css) {
-  const { code, warnings } = transformSync(css, {
+  }).outputFiles[0].text
+  const css = transformSync(source('style.css'), {
     loader: 'css',
-    target: ['chrome90', 'firefox90', 'safari14'],
-    minifyWhitespace: true,
-  });
-  if (warnings.length) throw new Error(warnings.map((w) => w.text).join('\n'));
-  return code.trim();
+    minify: true,
+    charset: 'utf8',
+    legalComments: 'none',
+    target: ['safari14', 'firefox90', 'chrome90'],
+  }).code
+  const html =
+    source('page.html')
+      .replace('<!-- STYLES -->', () => '<style>' + css.trim() + '</style>')
+      .replace('<!-- GAME -->', () => source('body.html').replace(/>\s+</g, '><'))
+      .replace('<!-- CODE -->', () => '<script>' + js.trim() + '</script>') + '\n'
+  if (standalone) return html.replace(/^ *<link rel="(?:apple-touch-)?icon".*\n/gm, '')
+  return html
+}
+
+export function files() {
+  const result = new Map([['index.html', Buffer.from(render())]])
+  for (const file of ['robots.txt', 'sitemap.xml', '_headers', ...icons])
+    result.set(file, readFileSync('static/' + file))
+  return result
+}
+
+if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes('--standalone')) {
+    writeFileSync('seungil-kim.html', render({ standalone: true }))
+  } else {
+    const output = files()
+    // The deployment directory is exclusively build output. Leave other user files intact.
+    mkdirSync('dist/assets', { recursive: true })
+    for (const entry of readdirSync('dist', { recursive: true, withFileTypes: true })) {
+      if (entry.isDirectory()) continue
+      const name = (entry.parentPath ?? entry.path).replaceAll('\\', '/') + '/' + entry.name
+      if (!output.has(name.slice('dist/'.length))) throw new Error('Unexpected file in dist: ' + name)
+    }
+    for (const [name, data] of output) writeFileSync('dist/' + name, data)
+    const html = output.get('index.html')
+    console.log(
+      'Built',
+      output.size,
+      'files. HTML:',
+      html.length,
+      'bytes,',
+      brotliCompressSync(html).length,
+      'Brotli bytes.'
+    )
+  }
 }
