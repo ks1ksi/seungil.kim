@@ -1,17 +1,17 @@
 import { rect, line, oval, stamp, clamp } from './pixels.mjs'
-
-// Cheese's muzzle, gold-green eyes, tabby forehead and white bib.
-const fur = {
-  '#': '#221328',
-  a: '#dc7a2d',
-  b: '#a04b25',
-  t: '#ffb95e',
-  w: '#fff5da',
-  s: '#efd5b1',
-  h: '#e8913d',
-}
-export { head } from './face.mjs'
 import { head } from './face.mjs'
+export { head }
+
+// Warm ginger body in the shade below the bright A01 face, and ivory socks.
+const fur = {
+  '#': '#321b2e',
+  a: '#e67b2d',
+  b: '#b45527',
+  t: '#ffc260',
+  w: '#fff7e0',
+  s: '#efd5b1',
+  h: '#f49c40',
+}
 
 function leg(c, a, b, x, y, col, spotted = false) {
   line(c, a - 2, b - 2, x - 2, y - 2, fur['#'], 5)
@@ -136,7 +136,8 @@ function lieDown(c, x, y, t, blink, happy, flower) {
     line(c, xx, yy, xx + 2, yy + 4, fur.b, 2)
   }
   leg(c, x - 12, y - 3, x - 6, y - 1, fur.s)
-  scarf(c, x + 4, y - 9, t, false, flower)
+  // The cheek rests forward over the bib, leaving its fold visible at the neck.
+  scarf(c, x - 4, y - 13, t, false, flower)
   leg(c, x + 4, y - 3, x + 14, y - 1, fur.s)
   leg(c, x + 10, y - 4, x + 22, y - 2, fur.w, true)
   leg(c, x + 22, y - 2, x + 23, y + 4, fur.w)

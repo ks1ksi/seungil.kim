@@ -2,7 +2,7 @@ import { Flights } from './flights.mjs'
 import { Rooftops, STEP } from './run.mjs'
 import { Cadence } from './cadence.mjs'
 import { Scene } from './scene.mjs'
-import { head, drawScarfButton } from './cheese.mjs'
+import { drawScarfButton } from './cheese.mjs'
 import { starIcon } from './sprites.mjs'
 import { label } from './lettering.mjs'
 import { createSound } from './sound.mjs'
@@ -97,7 +97,6 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     }, 1550)
   }
   setOutfit(outfit)
-  head($('.rk-home canvas').getContext('2d'), 3, 0)
   starIcon($('.rk-score canvas').getContext('2d'), 11, 11)
 
   let local
@@ -135,7 +134,8 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     scene.resize(bounds.width, bounds.height)
     flights.resize(scene, bounds)
     const ratio = bounds.height / scene.h
-    const height = Math.round(42 * ratio + 27)
+    // Leave room for the 42-pixel sitting pose, the name and its pointer.
+    const height = Math.round(44 * ratio + 31)
     cheese.style.left = (scene.anchor / scene.w) * 100 + '%'
     cheese.style.top = Math.round(scene.ground * ratio - height) + 'px'
     cheese.style.width = Math.round(Math.max(62, 52 * ratio)) + 'px'

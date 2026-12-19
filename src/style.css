@@ -30,7 +30,7 @@
   color: inherit;
 }
 #skyline-cat canvas,
-#skyline-cat .rk-name {
+#skyline-cat img {
   display: block;
   image-rendering: crisp-edges;
   image-rendering: pixelated;
@@ -119,8 +119,8 @@
   letter-spacing: -0.05em;
   text-shadow: inherit;
 }
-#skyline-cat .rk-home canvas {
-  width: clamp(32px, 3.65vw, 49px);
+#skyline-cat .rk-home img {
+  width: clamp(32px, 3.65vw, 48px);
   height: auto;
 }
 #skyline-cat .rk-meta {
@@ -682,7 +682,7 @@
   #skyline-cat .rk-home {
     gap: 6px;
   }
-  #skyline-cat .rk-home canvas {
+  #skyline-cat .rk-home img {
     width: 30px;
   }
   #skyline-cat .rk-home span {

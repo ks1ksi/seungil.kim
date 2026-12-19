@@ -33,10 +33,10 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 
 - `src/page.html`, `src/body.html`과 `src/style.css`에 프로필 정보, 버튼과 링크가 있습니다. 외부 프로필을 바꾸면 JSON-LD의 `sameAs`도 갱신합니다.
 - `src/course.mjs`는 11가지 구간을 섞고 점프 궤적과 속도에 따라 옥상 간격을 계산합니다. `src/run.mjs`와 `src/cadence.mjs`는 초당 120회 물리 연산을 화면 주사율과 분리합니다.
-- `src/face.mjs`에 치즈의 표정, 이마와 볼 무늬가 있습니다. `src/cheese.mjs`는 이동 거리에 맞춰 발을 움직이고 수직 속도에 맞춰 점프 자세를 바꿉니다.
+- `src/face.mjs`는 `src/face-atlas.mjs`에서 선택한 치즈의 15가지 동작과 표정을 읽고, 같은 그림을 한 번만 그려 재사용합니다. `src/cheese.mjs`는 이동 거리에 맞춰 발을 움직이고 수직 속도에 맞춰 점프 자세를 바꿉니다.
 - `src/scene.mjs`가 하늘과 건물, 골목, 발판, 캐릭터를 합성합니다. `src/flights.mjs`는 링크까지 날아가는 별을 그리고 `src/sound.mjs`가 소리를 만듭니다.
 - `src/main.mjs`는 화면 전환과 입력, `src/web.mjs`는 브라우저 저장을 맡습니다.
-- `npm run build:art`는 Playwright Chromium으로 제목 그림(`src/wordmark.png`)과 공유 카드, 아이콘(`static/assets/`)을 다시 그립니다. 디자인을 바꾼 뒤 실행합니다.
+- `npm run build:art`는 Playwright Chromium으로 치즈의 게임용 픽셀 데이터, 제목 그림(`src/wordmark.png`), 공유 카드와 아이콘을 만듭니다. 게임에서 쓸 얼굴이나 이미지를 바꾼 뒤 실행합니다. 생성 결과를 저장소에 포함하므로 일반 빌드에는 브라우저가 필요 없습니다.
 - `npm run build`는 소스를 묶고 `static/`의 공개 파일을 복사합니다. 생성한 `dist/`를 소스와 함께 커밋합니다.
 
 ```sh
@@ -47,6 +47,15 @@ npm run bench
 ```
 
 `npm test`는 216가지 자동 주행, 30~240Hz 표시 주기, 점프·충돌·재시작과 빌드 일치 여부를 검사합니다. `test:all`은 여기에 캔버스 픽셀 검사, Chromium·Firefox·WebKit의 키보드와 터치 조작, 동작 줄이기, 화면 크기별 배치 검사를 더합니다. `bench`는 Chromium에서 화면 크기 두 가지로 32초씩 플레이하면서 프레임 간격과 JavaScript 콜백 시간을 기록합니다. 물리 기기의 표시 시간이나 GPU 실행 시간과는 다릅니다.
+
+## 치즈 도감과 아이콘
+
+`npm run studio`로 만든 `cheese-studio.html`을 브라우저로 열면 인터넷 연결 없이 시안을 비교할 수 있습니다. 얼굴형 16개와 표정 12개를 조합하고 눈·코를 한 픽셀씩 조절하거나 목도리와 귀를 바꿔 보세요. 동작을 멈추고 한 프레임씩 넘길 수 있습니다. **게임에서 보기**로 선택한 치즈와 달리거나, 저장 메뉴에서 투명 PNG, 48컷 동작 모음, 게임 HTML을 받을 수 있습니다. 도감의 하트와 수정값은 해당 브라우저에만 저장됩니다.
+
+- `tools/cheese/catalog.mjs`에 얼굴형과 표정, `portrait.mjs`와 `profile.mjs`에 정면과 옆모습이 있습니다. 도감의 ‘이전’은 변경 전 얼굴입니다. 도감과 192개 시안은 배포 파일에 포함되지 않습니다.
+- 채택한 시안은 `tools/cheese/mark.mjs`의 `BRAND`로 지정합니다. 현재는 **A01 찹쌀볼**입니다. 16픽셀 탭 아이콘은 이마와 눈빛이 뭉개지지 않도록 별도로 그렸습니다. 채택 시안을 변경할 때 이 작은 그림도 확인합니다.
+- `tools/cheese/brand.mjs`는 서울 야경과 치즈를 합성해 홈 화면 아이콘과 1200×630 공유 카드를 만듭니다. `tools/build.mjs`가 아이콘과 이미지 내용에 따라 URL의 버전을 자동으로 바꿉니다.
+- `npm run test:studio`는 생성된 픽셀 데이터와 도감의 그림이 일치하는지 검사하고 시안 선택, 저장, 게임 시작을 확인합니다.
 
 ## 배포
 
@@ -60,4 +69,4 @@ cf deploy dist --message "seungil.kim $(git rev-parse --short HEAD)"
 npm run verify:live
 ```
 
-`verify:live`는 공개 HTML과 이미지, 사이트맵을 소스에서 만든 결과와 대조합니다. robots.txt는 Cloudflare가 덧붙이는 주석을 제외하고 지시문을 비교합니다. 이전 행성 버전은 [orbit/](orbit/README.md)에 별도로 보관합니다.
+`verify:live`는 공개 HTML, 아이콘, 매니페스트, 공유 이미지와 사이트맵을 소스에서 만든 결과와 대조하고 이전 이미지 URL의 이동 경로도 확인합니다. robots.txt는 Cloudflare가 덧붙이는 주석을 제외하고 지시문을 비교합니다. 이전 행성 버전은 [orbit/](orbit/README.md)에 별도로 보관합니다.

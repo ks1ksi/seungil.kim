@@ -18,7 +18,9 @@ test('dist ships exactly the compiled site, with no stray local files', () => {
   assert.doesNotMatch(html, /\b(?:localhost|file:\/\/|window\.openai|data-world=|planet\.frag)\b/)
   assert.ok(brotliCompressSync(html).length < 32 * 1024, 'Check initial load budget')
   assert.doesNotMatch(html, /<script[^>]+\bsrc=|<link[^>]+rel="(?:stylesheet|preload)"/i)
-  assert.doesNotMatch(render({ standalone: true }), /<link[^>]+href="assets\//)
+  const offline = render({ standalone: true })
+  assert.doesNotMatch(offline, /<link[^>]+href="\/?(?:assets\/|site\.webmanifest|favicon|apple-touch-icon)/)
+  assert.match(offline, /<link rel="icon"[^>]+href="data:image\/png;base64,/)
 })
 
 test('static profile, social card and public links stay in sync', () => {
@@ -34,11 +36,21 @@ test('static profile, social card and public links stay in sync', () => {
   assert.deepEqual(links, meta.mainEntity.sameAs)
   assert.equal(meta.mainEntity.sameAs.at(-1), 'https://solved.ac/profile/ksi990302')
   assert.ok(html.includes('<link rel="canonical" href="' + site + '">'))
-  assert.ok(html.includes('<meta property="og:image" content="' + site + 'assets/rooftops.png">'))
+  const tag = (key) => html.match(new RegExp('<meta (?:name|property)="' + key + '" content="([^"]+)"'))?.[1]
+  assert.match(tag('og:image'), /^https:\/\/seungil\.kim\/assets\/rooftops\.png\?v=[0-9a-f]{12}$/)
+  assert.equal(tag('og:image:type'), 'image/png')
+  assert.equal(tag('og:image:width'), '1200')
+  assert.equal(tag('og:image:height'), '630')
+  assert.equal(meta.image, tag('og:image'))
+  assert.equal(tag('twitter:card'), 'summary_large_image')
+  for (const key of ['title', 'description', 'image', 'image:alt']) {
+    assert.ok(tag('og:' + key))
+    assert.equal(tag('twitter:' + key), tag('og:' + key))
+  }
   assert.ok(html.includes('<h1><span>Seungil Kim</span>'))
   const name = Buffer.from(html.match(/class="rk-name" src="data:image\/png;base64,([^"]+)"/)[1], 'base64')
   assert.deepEqual([name.readUInt32BE(16), name.readUInt32BE(20)], [168, 34])
-  assert.doesNotMatch(html, /WORDMARK_DATA|\.getImageData\(/)
+  assert.doesNotMatch(html, /WORDMARK_DATA|BRAND_REV|HOME_DATA|\.getImageData\(/)
   assert.doesNotMatch(html, /noindex|nofollow/i)
   assert.ok(output.get('robots.txt').includes('Sitemap: ' + site + 'sitemap.xml'))
   assert.ok(output.get('sitemap.xml').includes('<loc>' + site + '</loc>'))

@@ -8,10 +8,12 @@
     "test": "node --test tests/*.test.mjs",
     "test:art": "node tests/pixels.cjs",
     "test:browser": "node tests/browser.cjs && node tests/access.cjs",
+    "test:studio": "node tests/studio.mjs",
     "test:layout": "node tests/layout.cjs chromium webkit firefox",
-    "test:all": "npm test && npm run test:art && npm run test:browser && npm run test:layout",
+    "test:all": "npm test && npm run test:art && npm run test:browser && npm run test:layout && npm run test:studio",
     "verify:live": "node tools/verify.mjs",
     "standalone": "node tools/build.mjs --standalone",
+    "studio": "node tools/studio.mjs",
     "bench": "node tools/bench.mjs"
   },
   "engines": {
