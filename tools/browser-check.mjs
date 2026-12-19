@@ -130,7 +130,7 @@ async function online(page, home) {
   });
   await page.goto(home);
   await world(page, 'caelum');
-  assert.deepEqual(skies, ['/assets/sky-phone.avif'], 'Only the phone sky should load');
+  assert.deepEqual(skies, ['/assets/sky-compact.avif'], 'Only the matching phone sky should load');
   assert.equal(
     await page.locator('link[rel=preload][as=image]').getAttribute('fetchpriority'),
     'high'
@@ -270,6 +270,42 @@ async function responsiveFallback(browser, home) {
       });
       assert.equal(width, key === 'vesper' ? 250 : 160);
     }
+  } finally {
+    await page.close();
+  }
+}
+
+async function softwareGraphics(browser, home) {
+  const page = await browser.newPage({ viewport: { width: 412, height: 823 }, deviceScaleFactor: 1.75 });
+  page.setDefaultTimeout(9500);
+  const requests = [];
+  const errors = [];
+  page.on('request', (request) => requests.push(new URL(request.url()).pathname));
+  page.on('pageerror', (e) => errors.push(e.message));
+  try {
+    // Simulate a browser willing to provide WebGL only via CPU emulation.
+    await page.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, options) {
+        if (type === 'webgl' && options?.failIfMajorPerformanceCaveat) return null;
+        return get.apply(this, arguments);
+      };
+    });
+    await page.goto(home);
+    await world(page, 'caelum', 'canvas.software');
+    const cover = (tier) => page.locator('#photos img[src*="/' + tier + '/caelum-cover.webp"]');
+    await cover('small').waitFor();
+    assert.equal(await cover('small').getAttribute('width'), '1000');
+    assert(!requests.includes('/planet.frag'));
+    assert(!requests.includes('/assets/hd/caelum-cover.webp'));
+    assert.deepEqual(requests.filter((path) => path.includes('sky')), ['/assets/sky-compact.avif']);
+    await page.locator('#expand').click();
+    await cover('hd').waitFor();
+    assert.equal(await cover('hd').getAttribute('width'), '1740');
+    assert(requests.includes('/assets/sky-phone.avif'));
+    await page.locator('#expand').click();
+    await cover('hd').waitFor();
+    assert.deepEqual(errors, []);
   } finally {
     await page.close();
   }
@@ -743,6 +779,7 @@ try {
       await page.close();
       await limitedDevice(browser, home);
       await responsiveFallback(browser, home);
+      await softwareGraphics(browser, home);
       await withoutScripts(browser, home);
       await programCache(browser, home);
       await softwareDetail(browser, home);

@@ -40,7 +40,10 @@ function texture(gl, unit, image) {
   try {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
     gl.generateMipmap(gl.TEXTURE_2D);
-    if (gl.getError() !== gl.NO_ERROR) throw Error('Texture upload failed');
+    // A surface replaces an existing map transactionally. Its upload must
+    // succeed before the old texture can be evicted. The initial ring
+    // texture is checked separately after the driver has processed the link.
+    if (unit === 0 && gl.getError() !== gl.NO_ERROR) throw Error('Texture upload failed');
   } catch (error) {
     gl.deleteTexture(t);
     throw error;
@@ -55,6 +58,9 @@ export function createGlobe(canvas) {
     alpha: true,
     premultipliedAlpha: true,
     depth: false,
+    // If the browser would emulate GL on a slow CPU, the dedicated
+    // software worker keeps input responsive without blocking page paints.
+    failIfMajorPerformanceCaveat: typeof Worker === 'function',
     powerPreference: lowMemory ? 'low-power' : 'high-performance',
   });
   if (!gl) return null;
@@ -84,7 +90,7 @@ export function createGlobe(canvas) {
     priorWorld;
   let activePath;
 
-  function initialize(code, belt) {
+  async function initialize(code, belt, world) {
     if (disposed) return;
     fragment = code;
     const fan = new Float32Array((sides + 2) * 2);
@@ -97,6 +103,10 @@ export function createGlobe(canvas) {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     rings = texture(gl, 1, belt);
+    const linked = prepare(world);
+    gl.flush();
+    await Promise.all([nextFrame(), linked]);
+    if (!disposed && gl.getError() !== gl.NO_ERROR) throw Error('Ring texture upload failed');
   }
 
   // Compile only the requested world. A constant lets the driver remove

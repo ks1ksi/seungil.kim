@@ -112,10 +112,10 @@ function resize() {
   baseY = planet.offsetTop;
   view.fitX = baseX;
   view.fitY = baseY;
-  updateSky();
+  updateSky(view.focused);
   stars.resize(w, h);
   effects.resize(w, h, priorTier);
-  if (renderer.started) settleResolution();
+  if (renderer.started || view.paused) settleResolution();
   needPaint = true;
   wake();
 }
@@ -382,6 +382,7 @@ function immersive(on) {
   if (view.focused === on) return;
   gestures.cancelGesture();
   view.focused = on;
+  if (on) updateSky(true);
   if (on && !renderer.started) start();
   shell.classList.toggle('immersive', on);
   $('identity').inert = on;

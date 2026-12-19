@@ -40,6 +40,9 @@ try {
     const span = rings ? 5 : 3.2;
     await page.evaluate((args) => window.upload(args), [0, await image(key)]);
     await render(key + '-cover', i, world, w, h, w / span, 0.87);
+    // Preserve a little headroom for hover motion at a 192px device radius.
+    const sw = rings ? 1000 : 640;
+    await render(key + '-cover-small', i, world, sw, Math.round(sw * h / w), 200, 0.87);
     await render(key + '-preview', i, world, pw, ph, pw / span, 0.68);
     await render(key + '-thumb', i, world, 160, 160, rings ? 56 : 68, 0.91);
     // The picker grows from 36 to 41.4 CSS pixels on hover. Cover 2× at

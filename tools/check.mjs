@@ -70,7 +70,14 @@ for (const [, sources] of sets) {
   assert.deepEqual(candidates.map(([, width]) => width), ['88w', '160w']);
   for (const [path] of candidates) cached(path);
 }
-assert.equal(readFileSync('dist/' + skies.phoneAvif).toString('ascii', 4, 12), 'ftypavif');
+for (const [sky, width, height] of [[skies.phoneAvif, 960, 1440], [skies.compactAvif, 864, 1296]]) {
+  const avif = readFileSync('dist/' + sky);
+  assert.equal(avif.toString('ascii', 4, 12), 'ftypavif');
+  const extent = avif.indexOf('ispe');
+  assert(extent > 0, sky + ' must declare image dimensions');
+  assert.equal(avif.readUInt32BE(extent + 8), width);
+  assert.equal(avif.readUInt32BE(extent + 12), height);
+}
 const preload = html.match(/<script>([\s\S]+?)<\/script>/)[1];
 assert(Buffer.byteLength(preload) < 1200);
 new Script(preload, { filename: 'preload.js' });
@@ -115,6 +122,8 @@ for (const [name, coverSize] of Object.entries(worlds)) {
   assert.deepEqual(dimensions(name, 'small/'), [1024, 512]);
   assert.deepEqual(dimensions(name, 'detail/'), [4096, 2048]);
   assert.deepEqual(dimensions(name + '-cover'), coverSize);
+  const width = coverSize[0] === 1740 ? 1000 : 640;
+  assert.deepEqual(dimensions(name + '-cover', 'small/'), [width, Math.round(width * coverSize[1] / coverSize[0])]);
   assert.deepEqual(dimensions(name + '-thumb'), [160, 160]);
   assert.deepEqual(dimensions(name + '-thumb', 'small/'), [88, 88]);
   assert(html.includes('data-world="' + name + '"'));
@@ -157,6 +166,14 @@ const sizes = {
   portrait: size([...full, ...maps, 'assets/sky-portrait.webp', 'planet.frag']),
   phone: size([...mobile, 'assets/rings.webp', 'assets/small/caelum.webp', skies.phoneAvif, 'planet.frag']),
   phoneWebp: size([...full, 'assets/rings.webp', 'assets/small/caelum.webp', skies.phone, 'planet.frag']),
+  phoneSoftware: size([
+    ...mobile,
+    'assets/rings.webp',
+    'assets/small/caelum.webp',
+    skies.compactAvif,
+    'software.js',
+    'assets/small/caelum-cover.webp',
+  ]),
   saveData: size([...full, 'assets/sky-lite.webp']),
   software: size([
     ...full,
@@ -173,6 +190,7 @@ const budgets = {
   portrait: 880000,
   phone: 405000,
   phoneWebp: 455000,
+  phoneSoftware: 555000,
   saveData: 260000,
   software: 1300000,
 };

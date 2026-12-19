@@ -10,6 +10,7 @@ for p in caelum ember pelagos vesper; do
   cp "$src/$p.webp" "$stills/$p-cover.webp" "$stills/$p-thumb.webp" dist/assets/hd/
   cp "$src/$p-small.webp" "dist/assets/small/$p.webp"
   cp "$stills/$p-thumb-small.webp" "dist/assets/small/$p-thumb.webp"
+  cp "$stills/$p-cover-small.webp" "dist/assets/small/$p-cover.webp"
   cp "$src/$p-detail.webp" "dist/assets/detail/$p.webp"
   cp "$stills/$p-preview.webp" "source/preview/$p.webp"
 done

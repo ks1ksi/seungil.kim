@@ -9,7 +9,8 @@ import vesper from '../preview/vesper.webp';
 const hashes = __ORBIT_HASHES__;
 export const asset = (path) =>
   standalone ? $('asset:' + path).textContent.trim() : path + '?v=' + hashes[path];
-export const cover = (i) => 'assets/hd/' + worlds[i].key + '-cover.webp';
+export const cover = (i, radius = Infinity) =>
+  'assets/' + (!standalone && radius <= 192 ? 'small' : 'hd') + '/' + worlds[i].key + '-cover.webp';
 export const atlas = (i, tier = 'hd') =>
   'assets/' + (standalone && tier === 'small' ? 'hd' : tier) + '/' + worlds[i].key + '.webp';
 export const beltURL = 'assets/rings.webp';
@@ -17,8 +18,10 @@ const images = new Map();
 export class ImageLoadError extends Error {}
 
 let currentSky;
-export function updateSky() {
-  const tier = standalone ? 'large' : skyTier(innerWidth, innerHeight, devicePixelRatio || 1, reducedData);
+export function updateSky(immersive) {
+  let tier = standalone ? 'large' : skyTier(innerWidth, innerHeight, devicePixelRatio || 1, reducedData);
+  // The immersive sky is 108vh. Keep the higher resolution after exiting.
+  if (tier === 'compact' && (immersive || currentSky === 'phone')) tier = 'phone';
   if (tier !== currentSky) {
     currentSky = tier;
     const target = standalone ? $('sky') : document.documentElement;
@@ -74,7 +77,7 @@ export function load(url, priority = 'auto') {
   return record.ready;
 }
 
-export function createPoster(reveal) {
+export function createPoster(reveal, desiredRadius) {
   // Only Caelum needs to block the HTML. The other previews travel with
   // the cached scene script and stay usable if the network drops.
   const previews = { ember, pelagos, vesper };
@@ -87,17 +90,30 @@ export function createPoster(reveal) {
     return image;
   });
   const photos = $('photos');
-  let revision = 0;
+  let revision = 0,
+    current = -1;
   return function showPoster(i, fullImage = false) {
     const generation = ++revision;
-    const path = cover(i),
+    const hd = cover(i);
+    const path = images.get(hd)?.decoded ? hd : cover(i, desiredRadius(i)),
       cached = images.get(path);
-    const replacement = cached?.decoded ? cached.image : seeds[i];
-    if (photos.firstElementChild !== replacement) photos.replaceChildren(replacement);
+    // A resize can request a larger cover. Keep a decoded cover for the
+    // same world on screen until its replacement is ready.
+    if (current !== i || cached?.decoded) {
+      const replacement = cached?.decoded ? cached.image : seeds[i];
+      if (photos.firstElementChild !== replacement) photos.replaceChildren(replacement);
+      current = i;
+    }
     if (!fullImage) return;
-    load(path, 'high')
+    load(path)
+      .catch((error) => {
+        if (path === hd || generation !== revision) throw error;
+        return load(hd);
+      })
       .then((image) => {
         if (generation !== revision) return;
+        image.width = image.naturalWidth;
+        image.height = image.naturalHeight;
         if (photos.firstElementChild !== image) photos.replaceChildren(image);
         reveal();
       })

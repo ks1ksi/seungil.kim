@@ -32,7 +32,7 @@ async function verify({ path, body, versioned }) {
     assert.doesNotMatch(response.headers.get('x-robots-tag') || '', /\b(noindex|none)\b/i);
   }
   if (versioned) {
-    assert.match(cache, /\bmax-age=604800\b/);
+    assert.match(cache, /\bmax-age=31536000\b/);
     assert.match(cache, /\bimmutable\b/i);
   }
   if (path.startsWith('planet.frag')) {

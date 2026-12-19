@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { saveData, skyTier } from '../source/scene/sky.js';
 
 test('the narrow crop covers the whole visible sky and never upscales the original crop', () => {
-  assert.equal(skyTier(412, 823, 1.75, false), 'phone');
+  assert.equal(skyTier(412, 823, 1.75, false), 'compact');
+  assert.equal(skyTier(390, 736, 2, false), 'compact');
+  assert.equal(skyTier(390, 737, 2, false), 'phone');
+  assert.equal(skyTier(320, 640, 3, false), 'phone');
   assert.equal(skyTier(540, 1000, 3, false), 'phone');
   assert(540 * 1.08 / (1000 * 0.88) <= 960 / 1440);
   assert.equal(skyTier(541, 1000, 3, false), 'portrait');

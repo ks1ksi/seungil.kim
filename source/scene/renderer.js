@@ -12,7 +12,7 @@ export function createRenderer({ wake, reveal, desiredRadius, isPaused, isZoomed
     planet = $('planet'),
     still = $('still');
   const software = createSoftware(wake);
-  const showPoster = createPoster(reveal);
+  const showPoster = createPoster(reveal, desiredRadius);
   const pacer = createPacer();
   let scale = 1,
     globe = null,
@@ -81,7 +81,7 @@ export function createRenderer({ wake, reveal, desiredRadius, isPaused, isZoomed
     // Link during the flight. The actual switch awaits this same program.
     if (selected && mode === 'webgl') globe.prepare(i).catch(() => {});
     if (mode === 'software' || (isPaused() && mode === 'initial' && !reducedData))
-      load(cover(i), priority).catch(() => {});
+      load(cover(i, desiredRadius(i, 1)), priority).catch(() => {});
     if (mode === 'webgl' || (mode === 'initial' && !isPaused() && (starting || selected))) {
       // Do not prefetch a large close-up only to reset zoom at the crossing.
       const path = atlas(i, tier(desiredRadius(i, 1)));
@@ -149,10 +149,11 @@ export function createRenderer({ wake, reveal, desiredRadius, isPaused, isZoomed
           });
       // Decode in parallel with linking. Don't wait for the surface to start
       // compiling. A slow shader must not block the HTML or the contact links.
-      load(atlas(idx, tier()), 'high').catch(() => {});
+      load(atlas(idx, tier()), 'auto').catch(() => {});
       const [code, belt] = await Promise.all([shader, load(beltURL)]);
       if (epoch !== generation) return;
-      candidate.initialize(code, belt);
+      await candidate.initialize(code, belt, idx);
+      if (epoch !== generation) return;
       mode = 'webgl';
       replan = true;
       surface(idx);
@@ -183,7 +184,10 @@ export function createRenderer({ wake, reveal, desiredRadius, isPaused, isZoomed
         }
         replan = true;
         invalidate();
-      } else if (mode === 'software') software.resize(desiredRadius(), isZoomed());
+      } else {
+        if (mode === 'software') software.resize(desiredRadius(), isZoomed());
+        if (mode === 'software' || (isPaused() && !reducedData)) showPoster(idx, true);
+      }
     }, 175);
   }
   function resetTiming(keepQuality = false) {
