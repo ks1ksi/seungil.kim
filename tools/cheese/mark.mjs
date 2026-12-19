@@ -13,10 +13,10 @@ const mini = [
   '.#tfthrahrahtf#.',
   '.#htarrhhrrath#.',
   '.#ahltthhttlha#.',
-  '#bra##thht##arb#',
+  '#bra#tthhtt#arb#',
   '#hhxkkhhhhxkkhh#',
-  '#ahukkhtthukkha#',
-  '#rhftgcllcgtfhr#',
+  '#ahkkkhtthkkkha#',
+  '#rhfitcllctifhr#',
   '.#tcwwwnnwwwct#.',
   '.#acwdwddwdwca#.',
   '..##ccdccdcc##..',
@@ -24,7 +24,7 @@ const mini = [
   '................',
 ]
 // The 32px mark is drawn from the centre to the right edge. Sampling a
-// 43px-wide portrait directly can lose an outline or one side of an iris.
+// 43px-wide portrait directly can lose an outline or a catchlight.
 const standard = [
   '',
   '',
@@ -41,12 +41,12 @@ const standard = [
   'thtlhhahtara#',
   'htlllthharrha#',
   'htllclltthaha#',
-  'httldddthhaah#',
-  'htt####dhrraa#',
-  'tth#ukkk#rhha#',
-  'ttt#ukkk#thha#',
-  'htl#ukkugarrh#',
-  'ttlcggggtthhh#',
+  'httllltthhaah#',
+  'httl###thrraa#',
+  'tth#kkk#trhha#',
+  'ttt#kkk#tthha#',
+  'htl#kkk#tarrh#',
+  'ttlciiittthhh#',
   'pfclllttffhra#',
   'ndclccltffthcccc',
   'dwwwwwwcltha#',
@@ -62,7 +62,7 @@ const standard = [
   const row = half.padEnd(16, '.')
   return [...row].reverse().join('') + row
 })
-standard[17] = standard[17].replace('kkku', 'kxku').replace('ukkk', 'uxkk')
+standard[17] = standard[17].replaceAll('#kkk#', '#xkk#')
 
 export function tabMark(size, id = BRAND, options = {}) {
   if (id === BRAND) {

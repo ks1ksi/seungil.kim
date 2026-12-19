@@ -24,8 +24,7 @@ export const coat = {
   p: '#f4857d',
   f: '#ffb18f',
   n: '#d85e62',
-  u: '#9baf68',
-  g: '#e9ce70',
+  i: '#533043',
 }
 
 // Rows start on the bridge of the nose and work out toward the ear.
@@ -121,34 +120,13 @@ const ears = [
   ],
 ]
 const eyes = {
-  normal: [
-    '..ddddd..',
-    '.#######d',
-    '#ukkkkkk#',
-    '#ukkkkkk#',
-    '#ukkkkkk#',
-    '.gkkkkku.',
-    '..ggugg..',
-    '...ccs...',
-  ],
-  blink: [
-    '...........',
-    '...........',
-    '...........',
-    '..........d',
-    '.d.......##',
-    '..#######..',
-    '....sss....',
-  ],
-  smile: [
-    '...........',
-    '...........',
-    '...#####...',
-    '..#######..',
-    '.##.....##.',
-    '.#.......#.',
-    '....lll....',
-  ],
+  normal: ['..###..', '.#kkk#.', '#kxxkk#', '#kwkkk#', '#kkkkk#', '.#iii#.', '..ddd..'],
+  blink: ['', '', '', '#.....#', '.#####.', '..sss..'],
+  smile: ['', '..###..', '.#####.', '##...##', '#.....#', '..lll..'],
+}
+// Stamp both eyes unmirrored so the gleam stays on the same side in every pose.
+function eye(put, center, emotion) {
+  put(center - 3, 20, eyes[emotion])
 }
 const smile = ['..fpppf..', '..dnnnd..', '...dnd...', '....d....', 'd..d.d..d', '.dd...dd.']
 const tongue = [
@@ -166,11 +144,7 @@ function front(put, ear, emotion) {
     const [x, y, art] = ears[ear]
     put(x, y, art, sign)
     put(0, 8, mask, sign)
-    put(4, 19, eyes[emotion], sign)
-    // The light comes from the same direction in both eyes.
-    if (emotion === 'normal') {
-      put(sign * 8 - 1, 20, ['xx', 'xx'])
-    }
+    eye(put, sign * 8, emotion)
     put(6, 28, ['.s.s', '..s'], sign)
     put(13, 28, ['.......ccccc', '..ccccc', '', '...cccc', '.......cc'], sign)
   }
@@ -260,10 +234,7 @@ function profile(put, airborne, emotion) {
           '.......#ahhhhh',
         ]
   )
-  put(-13, 19, eyes[emotion], -1)
-  if (emotion === 'normal') {
-    put(8, 20, ['xx', 'xx'])
-  }
+  eye(put, 9, emotion)
   put(9, 28, ['j.s', '.s'])
   put(12, 30, ['...d', 'd.d', '.d'])
   put(-1, 28, ['ccccc', '.....ccc', '', '...cccc', 'ccc'])

@@ -90,7 +90,7 @@ test('all three ICO entries decode to the intended sprite, including the bottom-
   assert.equal(offset, ico.length)
 })
 
-test('Cheese keeps both catchlights, a small head and a fixed jaw through the ear cycle', () => {
+test('Cheese keeps a small head and a fixed jaw through the ear cycle', () => {
   const still = tabby()
   const widths = still.rows.map((row) => {
     const ink = (c) => c === coat['#']
@@ -98,21 +98,35 @@ test('Cheese keeps both catchlights, a small head and a fixed jaw through the ea
     return first < 0 ? 0 : row.findLastIndex(ink) - first + 1
   })
   assert.ok(Math.max(...widths) / UNIT <= 22)
-  const rim = still.rows.slice(18, 26)
-  for (const [a, b] of [
-    [0, atlas.cx],
-    [atlas.cx, still.w],
-  ]) {
-    const eye = rim.flatMap((row) => row.slice(a, b))
-    assert.equal(eye.filter((c) => c === coat.x).length, 4)
-    assert.ok(eye.includes(coat.u))
-  }
   for (const ear of [1, 2]) assert.deepEqual(tabby('front', ear).rows.slice(19), still.rows.slice(19))
   assert.equal(new Set(atlas.frames.map((f) => f.join(','))).size, 15)
   for (const size of [16, 32, 48, 96]) {
     const { rows } = tabMark(size)
     assert.equal(rows.length, size)
     assert.ok(rows.every((row) => row.length === size))
+  }
+})
+
+test('the same round eyes and glints survive every turn and close cleanly', () => {
+  // Sample inside the round outline. The fur at the corners varies by pose.
+  const eye = (rows, x) =>
+    [1, 2, 3, 3, 3, 2, 1].map((r, y) => rows[20 + y].slice(x - r, x + r + 1))
+  const left = eye(tabby().rows, atlas.cx - 8)
+  assert.deepEqual(left[2].slice(2, 4), [coat.x, coat.x])
+  assert.equal(left[3][2], coat.w)
+  for (const mode of ['front', 'side', 'air']) {
+    const eyes = mode === 'front' ? [-8, 8] : [9]
+    const { rows } = tabby(mode)
+    for (const x of eyes) assert.deepEqual(eye(rows, atlas.cx + x), left)
+    for (const mood of ['blink', 'smile']) {
+      assert.ok(!tabby(mode, 0, mood).rows.flat().includes(coat.x))
+    }
+  }
+  for (const size of [16, 32]) {
+    const { rows } = tabMark(size)
+    const sparkle = rows.flatMap((row) => row.flatMap((c, x) => (c === coat.x ? [x] : [])))
+    assert.equal(sparkle.length, 2)
+    assert.ok(sparkle[0] < size / 2 && sparkle[1] >= size / 2)
   }
 })
 
