@@ -36,7 +36,7 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 - `src/face.mjs`에 치즈의 표정, 이마와 볼 무늬가 있습니다. `src/cheese.mjs`는 이동 거리에 맞춰 발을 움직이고 수직 속도에 맞춰 점프 자세를 바꿉니다.
 - `src/scene.mjs`가 하늘과 건물, 골목, 발판, 캐릭터를 합성합니다. `src/flights.mjs`는 링크까지 날아가는 별을 그리고 `src/sound.mjs`가 소리를 만듭니다.
 - `src/main.mjs`는 화면 전환과 입력, `src/web.mjs`는 브라우저 저장을 맡습니다.
-- `npm run build:art`는 Playwright Chromium으로 공유 카드와 아이콘을 `static/assets/`에 다시 그립니다. 디자인을 바꾼 뒤 실행합니다.
+- `npm run build:art`는 Playwright Chromium으로 제목 그림(`src/wordmark.png`)과 공유 카드, 아이콘(`static/assets/`)을 다시 그립니다. 디자인을 바꾼 뒤 실행합니다.
 - `npm run build`는 소스를 묶고 `static/`의 공개 파일을 복사합니다. 생성한 `dist/`를 소스와 함께 커밋합니다.
 
 ```sh

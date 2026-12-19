@@ -19,6 +19,9 @@ async function inspect(engine) {
     const el = (q) => page.locator(q)
     const mode = () => el('main').getAttribute('data-mode')
     await page.clock.runFor(160)
+    await el('.rk-cheese').waitFor({ state: 'visible' })
+    assert.equal(await el('.rk-name').evaluate((img) => img.complete && img.naturalWidth === 168), true)
+    assert.ok(await el('.rk-sky').evaluate((canvas) => canvas.width === 236 && canvas.height > 300))
     assert.equal(await el('.rk-pause').getAttribute('aria-pressed'), 'true')
     await page.keyboard.press('Space')
     await page.clock.runFor(505)
@@ -40,6 +43,10 @@ async function inspect(engine) {
     assert.equal(await mode(), 'running')
     await page.keyboard.press('Escape')
     assert.equal(await mode(), 'ready')
+    await page.setViewportSize({ width: 1200, height: 820 })
+    await page.waitForFunction(() => document.querySelector('time').textContent === '01:00', null, {
+      polling: 50,
+    })
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.clock.runFor(150)
     await page.keyboard.press('Space')

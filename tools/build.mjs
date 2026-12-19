@@ -25,10 +25,12 @@ export function render({ standalone = false } = {}) {
     legalComments: 'none',
     target: ['safari14', 'firefox90', 'chrome90'],
   }).code
+  const wordmark = readFileSync('src/wordmark.png').toString('base64')
   const html =
     source('page.html')
       .replace('<!-- STYLES -->', () => '<style>' + css.trim() + '</style>')
       .replace('<!-- GAME -->', () => source('body.html').replace(/>\s+</g, '><'))
+      .replace('WORDMARK_DATA', () => wordmark)
       .replace('<!-- CODE -->', () => '<script>' + js.trim() + '</script>') + '\n'
   if (standalone) return html.replace(/^ *<link rel="(?:apple-touch-)?icon".*\n/gm, '')
   return html

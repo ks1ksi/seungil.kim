@@ -31,9 +31,8 @@ export class Flights {
   resize(scene, stage) {
     const box = this.root.getBoundingClientRect()
     const scale = scene.w / stage.width
-    const w = (this.canvas.width = scene.w)
-    const h = (this.canvas.height = Math.round(box.height * scale))
-    this.c.imageSmoothingEnabled = false
+    const w = scene.w
+    const h = Math.round(box.height * scale)
     this.worldH = (stage.height / box.height) * h
     this.targets = this.slots.map((slot) => {
       const b = slot.getBoundingClientRect()
@@ -43,6 +42,9 @@ export class Flights {
         size: Math.max(5, b.width * scale),
       }
     })
+    this.canvas.width = w
+    this.canvas.height = h
+    this.c.imageSmoothingEnabled = false
   }
   clear() {
     this.jobs.length = 0

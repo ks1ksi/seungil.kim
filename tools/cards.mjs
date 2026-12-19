@@ -1,6 +1,7 @@
 // The share card and icons use the exact sprites and skyline from the game.
 // Keep the generated PNGs in source control so the build itself needs no browser.
 import { chromium } from 'playwright-core'
+import { buildSync } from 'esbuild'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { render } from './build.mjs'
 
@@ -15,6 +16,22 @@ try {
   await page.evaluate(() => {
     Math.random = () => 503246170 / 4294967296
   })
+  // Read pixels here once. On the website the wordmark is already in the HTML
+  // and the GPU never has to synchronize with a getImageData() call.
+  const title = buildSync({
+    stdin: {
+      contents: `import {drawTitle} from './src/lettering.mjs'
+      const canvas = document.createElement('canvas')
+      drawTitle(canvas)
+      window.wordmark = canvas.toDataURL('image/png')`,
+      resolveDir: process.cwd(),
+    },
+    bundle: true,
+    write: false,
+  })
+  await page.addScriptTag({ content: title.outputFiles[0].text })
+  const pixels = await page.evaluate(() => window.wordmark.split(',')[1])
+  writeFileSync('src/wordmark.png', Buffer.from(pixels, 'base64'))
   await page.setContent(render({ standalone: true }))
   await page.addStyleTag({
     content: `

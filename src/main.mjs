@@ -4,7 +4,7 @@ import { Cadence } from './cadence.mjs'
 import { Scene } from './scene.mjs'
 import { head, drawScarfButton } from './cheese.mjs'
 import { starIcon } from './sprites.mjs'
-import { drawTitle, label } from './lettering.mjs'
+import { label } from './lettering.mjs'
 import { createSound } from './sound.mjs'
 
 export function mount({ record, outfit, onBest, onOutfit }) {
@@ -99,25 +99,28 @@ export function mount({ record, outfit, onBest, onOutfit }) {
   setOutfit(outfit)
   head($('.rk-home canvas').getContext('2d'), 3, 0)
   starIcon($('.rk-score canvas').getContext('2d'), 11, 11)
-  drawTitle($('.rk-name'))
 
-  const local = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Seoul',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  })
+  let local
+  const showTime = window.matchMedia('(min-width: 790px) and (min-height: 501px)')
   const time = $('time')
   function tickClock() {
+    if (!showTime.matches || document.hidden) return
+    local ??= new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Seoul',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
     const now = new Date()
     time.textContent = local.format(now)
     time.dateTime = now.toISOString()
   }
   tickClock()
+  showTime.addEventListener?.('change', tickClock)
   setInterval(tickClock, 15000)
 
-  // A first ResizeObserver notification follows the synchronous initial paint.
-  // Avoid resizing the transparent flight buffer and drawing the same frame twice.
+  // Measure in the first ResizeObserver delivery, after CSS layout and before
+  // paint. Avoid a synchronous layout in the parser's startup task.
   let lastWidth = 0,
     lastHeight = 0,
     lastPageHeight = 0
@@ -137,7 +140,9 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     cheese.style.top = Math.round(scene.ground * ratio - height) + 'px'
     cheese.style.width = Math.round(Math.max(62, 52 * ratio)) + 'px'
     cheese.style.height = height + 'px'
+    cheese.style.visibility = 'visible'
     draw()
+    wake()
   }
   function writeHint(text, duration) {
     hint.querySelector('span').textContent = text
@@ -252,6 +257,7 @@ export function mount({ record, outfit, onBest, onOutfit }) {
   }
   function play() {
     if (document.hidden) return
+    if (!scene.w) resize()
     // A pointer event can precede the first intersection update in an iframe.
     if (!inView) {
       const bounds = stage.getBoundingClientRect()
@@ -355,6 +361,7 @@ export function mount({ record, outfit, onBest, onOutfit }) {
   })
   document.addEventListener('visibilitychange', () => {
     visible = !document.hidden
+    tickClock()
     visibility()
   })
   window.addEventListener('pagehide', () => {
@@ -382,7 +389,6 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     wake()
   })
   panels()
-  resize()
-  wake()
+  if (!window.ResizeObserver) resize()
   return { setBest, setOutfit }
 }

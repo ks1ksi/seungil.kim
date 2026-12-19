@@ -29,7 +29,8 @@
   margin: 0;
   color: inherit;
 }
-#skyline-cat canvas {
+#skyline-cat canvas,
+#skyline-cat .rk-name {
   display: block;
   image-rendering: crisp-edges;
   image-rendering: pixelated;
@@ -591,7 +592,9 @@
   }
 }
 
+/* Position the hit area only after the rooftop has a measured baseline. */
 #skyline-cat .rk-cheese {
+  visibility: hidden;
   position: absolute;
   z-index: 3;
   display: flex;
