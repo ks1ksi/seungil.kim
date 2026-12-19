@@ -2,6 +2,7 @@
 export const skies = {
   lite: 'assets/sky-lite.webp',
   phone: 'assets/sky-phone.webp',
+  phoneAvif: 'assets/sky-phone.avif',
   portrait: 'assets/sky-portrait.webp',
   medium: 'assets/sky-medium.webp',
   large: 'assets/hd/deep-sky.webp',
@@ -17,4 +18,17 @@ export function skyTier(width, height, density, reduced) {
   if (width / height <= 0.54) return 'phone';
   if (width / height <= 0.8) return 'portrait';
   return width * density <= 1600 ? 'medium' : 'large';
+}
+
+export function skyImage(tier, urlFor) {
+  const webp = urlFor(tier);
+  const fallback = 'url("' + webp + '")';
+  if (tier === 'phone') {
+    const avif = urlFor('phoneAvif');
+    const css = 'image-set(url("' + avif + '") type("image/avif"), ' + fallback + ' type("image/webp"))';
+    // A typed preload and a typed image-set let the browser skip an
+    // unsupported decoder without downloading both formats.
+    if (CSS.supports('background-image', css)) return { url: avif, type: 'image/avif', css };
+  }
+  return { url: webp, type: 'image/webp', css: fallback };
 }

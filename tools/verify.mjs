@@ -13,7 +13,7 @@ for (const path of await readdir('dist', { recursive: true, withFileTypes: true 
   const body = await readFile(name);
   files++;
   queue.push({ path: relative === 'index.html' ? '' : relative, body });
-  if (/\.(?:webp|woff2|js|svg|frag)$/.test(relative)) {
+  if (/\.(?:webp|avif|woff2|js|svg|frag)$/.test(relative)) {
     const digest = createHash('sha256').update(body).digest('hex').slice(0, 12);
     queue.push({ path: relative + '?v=' + digest, body, versioned: true });
   }
@@ -29,6 +29,7 @@ async function verify({ path, body, versioned }) {
   if (!path) {
     assert.match(cache, /\bmax-age=0\b/);
     assert.match(cache, /must-revalidate/i);
+    assert.doesNotMatch(response.headers.get('x-robots-tag') || '', /\b(noindex|none)\b/i);
   }
   if (versioned) {
     assert.match(cache, /\bmax-age=604800\b/);
@@ -41,6 +42,8 @@ async function verify({ path, body, versioned }) {
     assert.match(response.headers.get('content-type') || '', /^(?:text|application)\/xml\b/i);
   if (path.startsWith('fonts/') && path.includes('.woff2'))
     assert.match(response.headers.get('content-type') || '', /^font\/woff2\b/i);
+  if (path.includes('.avif'))
+    assert.match(response.headers.get('content-type') || '', /^image\/avif\b/i);
   const deployed = Buffer.from(await response.arrayBuffer());
   if (path === 'robots.txt') {
     assert.match(response.headers.get('content-type') || '', /^text\/plain\b/i);

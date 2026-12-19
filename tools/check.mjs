@@ -17,7 +17,12 @@ assert(html.includes('property="og:image" content="https://seungil.kim/assets/or
 const style = html.match(/<style>([\s\S]+?)<\/style>/)[1];
 assert(html.includes('<p><span></span>Software Engineer</p>'));
 assert(!/backend engineer/i.test(html));
-assert.equal((html.match(/src="data:image\/webp;base64,/g) || []).length, 4);
+assert.equal((html.match(/src="data:image\/webp;base64,/g) || []).length, 1);
+for (const key of ['ember', 'pelagos', 'vesper']) {
+  const data = readFileSync('source/preview/' + key + '.webp', 'base64');
+  assert(files.get('scene.js').includes('data:image/webp;base64,' + data));
+  assert(!html.includes(data));
+}
 assert(!html.includes('measurements'));
 const file = (path) => assert(statSync('dist/' + path).size > 0, path);
 function cached(path) {
@@ -57,6 +62,15 @@ for (const ref of html.matchAll(/aria-(?:controls|labelledby|describedby)="([^"]
   for (const id of ref[1].split(/\s+/)) assert(ids.includes(id), 'Invalid ARIA reference #' + id);
 }
 const offline = render(true, files);
+assert(!offline.includes('srcset='));
+const sets = [...html.matchAll(/srcset="([^"]+)"/g)];
+assert.equal(sets.length, 4);
+for (const [, sources] of sets) {
+  const candidates = sources.split(', ').map((item) => item.split(' '));
+  assert.deepEqual(candidates.map(([, width]) => width), ['88w', '160w']);
+  for (const [path] of candidates) cached(path);
+}
+assert.equal(readFileSync('dist/' + skies.phoneAvif).toString('ascii', 4, 12), 'ftypavif');
 const preload = html.match(/<script>([\s\S]+?)<\/script>/)[1];
 assert(Buffer.byteLength(preload) < 1200);
 new Script(preload, { filename: 'preload.js' });
@@ -102,6 +116,7 @@ for (const [name, coverSize] of Object.entries(worlds)) {
   assert.deepEqual(dimensions(name, 'detail/'), [4096, 2048]);
   assert.deepEqual(dimensions(name + '-cover'), coverSize);
   assert.deepEqual(dimensions(name + '-thumb'), [160, 160]);
+  assert.deepEqual(dimensions(name + '-thumb', 'small/'), [88, 88]);
   assert(html.includes('data-world="' + name + '"'));
 }
 assert.deepEqual(dimensions('deep-sky'), [2880, 1800]);
@@ -127,8 +142,10 @@ const common = [
   'favicon.svg',
   'assets/hd/satellite.webp',
   ...['DMMono_400Regular', 'DMSans_400Regular', 'DMSans_700Bold'].map((s) => 'fonts/' + s + '.woff2'),
-  ...Object.keys(worlds).map((s) => 'assets/hd/' + s + '-thumb.webp'),
 ];
+const thumbs = (dir) => Object.keys(worlds).map((s) => 'assets/' + dir + '/' + s + '-thumb.webp');
+const full = [...common, ...thumbs('hd')];
+const mobile = [...common, ...thumbs('small')];
 const maps = ['assets/rings.webp', 'assets/hd/caelum.webp'];
 const size = (paths) => paths.reduce((n, p) => n + statSync('dist/' + p).size, 0);
 const shellBytes = size(['index.html']);
@@ -136,12 +153,13 @@ const shellBytes = size(['index.html']);
 // loads. A 4K detail map is intentionally outside the first-page budget.
 const sizes = {
   shellBytes,
-  webgl: size([...common, ...maps, 'assets/hd/deep-sky.webp', 'planet.frag']),
-  portrait: size([...common, ...maps, 'assets/sky-portrait.webp', 'planet.frag']),
-  phone: size([...common, 'assets/rings.webp', 'assets/small/caelum.webp', skies.phone, 'planet.frag']),
-  saveData: size([...common, 'assets/sky-lite.webp']),
+  webgl: size([...full, ...maps, 'assets/hd/deep-sky.webp', 'planet.frag']),
+  portrait: size([...full, ...maps, 'assets/sky-portrait.webp', 'planet.frag']),
+  phone: size([...mobile, 'assets/rings.webp', 'assets/small/caelum.webp', skies.phoneAvif, 'planet.frag']),
+  phoneWebp: size([...full, 'assets/rings.webp', 'assets/small/caelum.webp', skies.phone, 'planet.frag']),
+  saveData: size([...full, 'assets/sky-lite.webp']),
   software: size([
-    ...common,
+    ...full,
     'assets/rings.webp',
     'assets/small/caelum.webp',
     'assets/hd/deep-sky.webp',
@@ -150,10 +168,11 @@ const sizes = {
   ]),
 };
 const budgets = {
-  shellBytes: 110000,
+  shellBytes: 74000,
   webgl: 1200000,
   portrait: 880000,
-  phone: 455000,
+  phone: 405000,
+  phoneWebp: 455000,
   saveData: 260000,
   software: 1300000,
 };

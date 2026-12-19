@@ -1,5 +1,8 @@
 import { $, standalone, worlds, lowMemory, reducedData } from './config.js';
-import { skies, skyTier } from './sky.js';
+import { skies, skyImage, skyTier } from './sky.js';
+import ember from '../preview/ember.webp';
+import pelagos from '../preview/pelagos.webp';
+import vesper from '../preview/vesper.webp';
 
 // The build supplies a small path-to-digest table. Offline bundles use
 // stable element IDs and perform no fetches.
@@ -13,15 +16,13 @@ export const beltURL = 'assets/rings.webp';
 const images = new Map();
 export class ImageLoadError extends Error {}
 
-let skyPath;
+let currentSky;
 export function updateSky() {
-  const path = standalone
-    ? skies.large
-    : skies[skyTier(innerWidth, innerHeight, devicePixelRatio || 1, reducedData)];
-  if (path !== skyPath) {
-    skyPath = path;
+  const tier = standalone ? 'large' : skyTier(innerWidth, innerHeight, devicePixelRatio || 1, reducedData);
+  if (tier !== currentSky) {
+    currentSky = tier;
     const target = standalone ? $('sky') : document.documentElement;
-    target.style.setProperty('--sky-image', 'url("' + asset(path) + '")');
+    target.style.setProperty('--sky-image', skyImage(tier, (key) => asset(skies[key])).css);
   }
 }
 
@@ -74,7 +75,17 @@ export function load(url, priority = 'auto') {
 }
 
 export function createPoster(reveal) {
-  const seeds = [$('photo'), ...$('reserves').querySelectorAll('img')];
+  // Only Caelum needs to block the HTML. The other previews travel with
+  // the cached scene script and stay usable if the network drops.
+  const previews = { ember, pelagos, vesper };
+  const seeds = worlds.map(({ key }) => {
+    if (key === 'caelum') return $('photo');
+    const image = new Image();
+    image.alt = '';
+    image.draggable = false;
+    image.src = previews[key];
+    return image;
+  });
   const photos = $('photos');
   let revision = 0;
   return function showPoster(i, fullImage = false) {

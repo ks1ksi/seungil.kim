@@ -130,10 +130,16 @@ async function online(page, home) {
   });
   await page.goto(home);
   await world(page, 'caelum');
-  assert.deepEqual(skies, ['/assets/sky-phone.webp'], 'Only the phone sky should load');
+  assert.deepEqual(skies, ['/assets/sky-phone.avif'], 'Only the phone sky should load');
   assert.equal(
     await page.locator('link[rel=preload][as=image]').getAttribute('fetchpriority'),
     'high'
+  );
+  assert.deepEqual(
+    await page.locator('.picker img').evaluateAll((images) =>
+      images.map((img) => new URL(img.currentSrc).pathname)
+    ),
+    worlds.map(({ key }) => '/assets/small/' + key + '-thumb.webp')
   );
   await page.locator('#still').evaluate(async (el) => {
     await Promise.allSettled(el.getAnimations().map((animation) => animation.finished));
@@ -230,6 +236,43 @@ async function offline(page, file) {
   }
   await page.waitForFunction(() => window.audioProbe.stereo());
   await soundOff(page);
+}
+
+async function responsiveFallback(browser, home) {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 3,
+    reducedMotion: 'reduce',
+  });
+  page.setDefaultTimeout(7000);
+  try {
+    const paths = [];
+    page.on('request', (request) => paths.push(new URL(request.url()).pathname));
+    await page.addInitScript(() => {
+      const supports = CSS.supports.bind(CSS);
+      CSS.supports = (...args) => !args.join(' ').includes('image-set(') && supports(...args);
+    });
+    await page.goto(home);
+    await world(page, 'caelum', '#photos img[src*="caelum-cover"]');
+    assert.deepEqual(paths.filter((path) => path.includes('sky')), ['/assets/sky-phone.webp']);
+    assert.deepEqual(
+      paths.filter((path) => path.endsWith('-thumb.webp')).sort(),
+      worlds.map(({ key }) => '/assets/hd/' + key + '-thumb.webp').sort()
+    );
+    // A lost connection must not leave the next planet blank.
+    await page.route(/^https?:/, (route) => route.abort());
+    for (const { key } of worlds.slice(1)) {
+      await page.locator('.picker [data-world="' + key + '"]').click();
+      await world(page, key, '#photos img[src^="data:image/webp"]');
+      const width = await page.locator('#photos img').evaluate(async (image) => {
+        await image.decode();
+        return image.naturalWidth;
+      });
+      assert.equal(width, key === 'vesper' ? 250 : 160);
+    }
+  } finally {
+    await page.close();
+  }
 }
 
 async function limitedDevice(browser, home) {
@@ -699,6 +742,7 @@ try {
       assert.deepEqual(errors, []);
       await page.close();
       await limitedDevice(browser, home);
+      await responsiveFallback(browser, home);
       await withoutScripts(browser, home);
       await programCache(browser, home);
       await softwareDetail(browser, home);

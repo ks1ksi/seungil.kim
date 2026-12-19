@@ -50,7 +50,9 @@ JS, CSS, HTML, 셰이더를 고친 뒤 `npm run build`로 배포 파일을 다�
 
 ## 첫 화면과 검색 정보
 
-`source/preload.js`는 HTML을 읽는 동안 화면에 맞는 배경 한 장을 먼저 요청합니다. 첫 요청과 창 크기 변경 시 모두 `source/scene/sky.js`를 사용합니다. 가로세로 비율이 0.54 이하인 휴대전화에서는 원본의 66% 초점을 유지하고 양옆 여백을 잘라 960×1440으로 제공합니다. 일반 세로 배경과 세로 해상도와 WebP 품질 설정이 같습니다. 데이터 절약 모드와 2G 연결에서는 작은 배경만 요청합니다. 오프라인 파일은 이 네트워크용 코드를 포함하지 않습니다.
+`source/preload.js`는 HTML을 읽는 동안 화면에 맞는 배경 한 장을 먼저 요청합니다. 첫 요청과 창 크기 변경 시 모두 `source/scene/sky.js`를 사용합니다. 가로세로 비율이 0.54 이하인 휴대전화에서는 원본의 가로 66% 지점을 기준으로 양옆 여백을 잘라 960×1440으로 제공합니다. 10비트 AVIF와 WebP 중 브라우저가 지원하는 형식을 사용합니다. 데이터 절약 모드와 2G 연결에서는 작은 배경만 요청합니다. 오프라인 파일은 이 네트워크용 코드를 포함하지 않습니다.
+
+첫 행성의 미리보기는 HTML에, 나머지 세 장은 캐시되는 `scene.js`에 담습니다. 전환 중 연결이 끊겨도 미리보기를 표시할 수 있습니다. 하단 버튼은 화면 밀도에 따라 88px 또는 160px 이미지를 사용합니다. 두 크기 모두 같은 셰이더와 품질 설정으로 렌더링합니다.
 
 프로필이나 링크를 바꾸면 `source/index.html`의 화면 문구와 `ProfilePage` 구조화 데이터를 함께 수정합니다. `npm test`는 이름, 직함, 프로필 링크, 대표 URL과 `dist/sitemap.xml`의 일치를 검사합니다. `dist/robots.txt`에는 사이트맵 위치만 명시합니다.
 
@@ -128,7 +130,7 @@ Apple Silicon에서는 `ENGINES=metal`로 전체 Chromium의 ANGLE Metal 경로�
 
 ## 이미지 재생성
 
-전체 재생성에는 C++17 컴파일러, libwebp 헤더와 라이브러리, `cwebp`, npm 의존성과 Playwright Chromium이 필요합니다. macOS Homebrew에서는 `brew install webp`로 준비할 수 있습니다. 라이브러리 경로가 다르면 `WEBP_PREFIX`를 지정합니다.
+전체 재생성에는 C++17 컴파일러, libwebp 헤더와 라이브러리, `cwebp`, libsvtav1 인코더를 지원하는 FFmpeg, npm 의존성과 Playwright Chromium이 필요합니다. macOS Homebrew에서는 `brew install webp ffmpeg`로 준비할 수 있습니다. 라이브러리 경로가 다르면 `WEBP_PREFIX`를 지정합니다.
 
 ```sh
 bash tools/bake.sh

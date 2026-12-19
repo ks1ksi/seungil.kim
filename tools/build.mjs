@@ -22,7 +22,7 @@ function bundle(entries, define) {
     bundle: true,
     platform: 'browser',
     format: 'iife',
-    loader: { '.wasm': 'binary' },
+    loader: { '.wasm': 'binary', '.webp': 'dataurl' },
     target: 'es2019',
     charset: 'utf8',
     write: false,
@@ -53,7 +53,7 @@ export function runtime() {
   const dynamic = [
     ...files.keys(),
     ...readdirSync('dist/assets', { recursive: true })
-      .filter((path) => path.endsWith('.webp') && !/(thumb|satellite)\.webp$/.test(path))
+      .filter((path) => /\.(webp|avif)$/.test(path) && !/(thumb|satellite)\.webp$/.test(path))
       .map((path) => 'assets/' + path.replaceAll('\\', '/'))
       .sort(),
   ];

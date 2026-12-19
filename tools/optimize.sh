@@ -9,6 +9,7 @@ cp "$src/deep-sky.webp" "$stills/satellite.webp" dist/assets/hd/
 for p in caelum ember pelagos vesper; do
   cp "$src/$p.webp" "$stills/$p-cover.webp" "$stills/$p-thumb.webp" dist/assets/hd/
   cp "$src/$p-small.webp" "dist/assets/small/$p.webp"
+  cp "$stills/$p-thumb-small.webp" "dist/assets/small/$p-thumb.webp"
   cp "$src/$p-detail.webp" "dist/assets/detail/$p.webp"
   cp "$stills/$p-preview.webp" "source/preview/$p.webp"
 done

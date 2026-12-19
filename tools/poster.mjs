@@ -42,6 +42,9 @@ try {
     await render(key + '-cover', i, world, w, h, w / span, 0.87);
     await render(key + '-preview', i, world, pw, ph, pw / span, 0.68);
     await render(key + '-thumb', i, world, 160, 160, rings ? 56 : 68, 0.91);
+    // The picker grows from 36 to 41.4 CSS pixels on hover. Cover 2× at
+    // this size, retaining the original render and quality for denser screens.
+    await render(key + '-thumb-small', i, world, 88, 88, 88 * (rings ? 0.35 : 0.425), 0.91);
   }
   await page.evaluate((args) => window.upload(args), [0, await image('ember')]);
   await render('satellite', 4, { incline: 0.27, roll: 0.18, sun: 0.91 }, 240, 240, 119, 0.93);

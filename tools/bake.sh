@@ -3,6 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 command -v cwebp >/dev/null || { echo 'Install libwebp and cwebp first.' >&2; exit 1; }
+if ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -F libsvtav1 >/dev/null; then
+  echo 'Install FFmpeg with the libsvtav1 encoder to rebuild the phone sky.' >&2
+  exit 1
+fi
 node -e "require.resolve('playwright-core');require.resolve('esbuild')"
 
 work="$(mktemp -d)"

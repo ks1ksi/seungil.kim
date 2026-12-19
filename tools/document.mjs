@@ -72,6 +72,10 @@ export function render(offline = false, files = runtime()) {
   }
   if (!offline) {
     html = html
+      .replace(/src="(assets\/hd\/(\w+-thumb\.webp))"/g, (src, hd, name) => {
+        const small = versioned('assets/small/' + name, files);
+        return src + ' sizes="42px" srcset="' + small + ' 88w, ' + versioned(hd, files) + ' 160w"';
+      })
       .replace(
         /(src|href)="((?:(?:assets|fonts)\/[\w./-]+|[\w-]+\.(?:js|svg)))"/g,
         (_, key, path) => key + '="' + versioned(path, files) + '"'
