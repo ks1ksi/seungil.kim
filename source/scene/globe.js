@@ -63,13 +63,18 @@ export function createGlobe(canvas) {
     gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
     ...gl.getParameter(gl.MAX_VIEWPORT_DIMS)
   );
+  // Query capabilities together, before image uploads can queue GPU work.
+  const asyncCompile = gl.getExtension('KHR_parallel_shader_compile');
+  const gradients =
+    gl.getExtension('OES_standard_derivatives') && gl.getExtension('EXT_shader_texture_lod');
+  const extensions = gradients
+    ? '#extension GL_OES_standard_derivatives : enable\n#extension GL_EXT_shader_texture_lod : enable\n#define PERIODIC_LOD 1\n'
+    : '';
   const limits = limitsFor(maxBuffer, lowMemory);
   const programs = new Map(),
     textures = new Map();
   let locations,
     fragment,
-    extensions,
-    asyncCompile,
     vertices,
     rings,
     disposed = false,
@@ -81,12 +86,6 @@ export function createGlobe(canvas) {
 
   function initialize(code, belt) {
     if (disposed) return;
-    asyncCompile = gl.getExtension('KHR_parallel_shader_compile');
-    const gradients =
-      gl.getExtension('OES_standard_derivatives') && gl.getExtension('EXT_shader_texture_lod');
-    extensions = gradients
-      ? '#extension GL_OES_standard_derivatives : enable\n#extension GL_EXT_shader_texture_lod : enable\n#define PERIODIC_LOD 1\n'
-      : '';
     fragment = code;
     const fan = new Float32Array((sides + 2) * 2);
     for (let i = 0; i <= sides; i++) {

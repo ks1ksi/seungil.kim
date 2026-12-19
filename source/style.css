@@ -1,18 +1,18 @@
 @font-face {
   font-family: DM;
-  src: url(fonts/DMSans_400Regular.woff) format('woff');
+  src: url(fonts/DMSans_400Regular.woff2) format('woff2');
   font-display: swap;
   font-weight: 400;
 }
 @font-face {
   font-family: DM;
-  src: url(fonts/DMSans_700Bold.woff) format('woff');
+  src: url(fonts/DMSans_700Bold.woff2) format('woff2');
   font-display: swap;
   font-weight: 700;
 }
 @font-face {
   font-family: Mono;
-  src: url(fonts/DMMono_400Regular.woff) format('woff');
+  src: url(fonts/DMMono_400Regular.woff2) format('woff2');
   font-display: swap;
 }
 :root {
@@ -264,6 +264,16 @@ svg {
 }
 .live #still {
   opacity: 0;
+}
+/* Retire the poster after the crossfade. Removing .live restores it
+   immediately on a world change or a lost GPU context. */
+@supports (transition-behavior: allow-discrete) {
+  .live #still {
+    display: none;
+    transition:
+      opacity 0.11s,
+      display 0.11s allow-discrete;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .planet::before {

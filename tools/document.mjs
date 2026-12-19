@@ -1,12 +1,12 @@
 // Both exports use the same HTML and compiled scripts.
 import { readFileSync } from 'node:fs';
 import { Script } from 'node:vm';
-import { scripts, runtime, stylesheet, versioned } from './build.mjs';
+import { scripts, runtime, skyPreload, stylesheet, versioned } from './build.mjs';
 import assert from 'node:assert/strict';
 
 const read = (path) => readFileSync(path, 'utf8');
 const uri = (path, mime) => 'data:' + mime + ';base64,' + readFileSync(path).toString('base64');
-const mime = { webp: 'image/webp', svg: 'image/svg+xml', woff: 'font/woff' };
+const mime = { webp: 'image/webp', svg: 'image/svg+xml', woff2: 'font/woff2' };
 function inline(path) {
   const type = mime[path.split('.').at(-1)];
   assert(type, 'Unknown asset ' + path);
@@ -55,6 +55,7 @@ export function render(offline = false, files = runtime()) {
       .replace('href="./"', 'href="#shell"');
   }
   const slots = {
+    PRELOAD: offline ? '' : '<script>' + skyPreload(files) + '</script>',
     STYLE:
       '<style>' +
       stylesheet(css.replace('@preview(sky)', uri('source/preview/sky.webp', 'image/webp'))) +

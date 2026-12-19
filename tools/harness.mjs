@@ -7,9 +7,11 @@ import { chromium, firefox, webkit } from 'playwright-core';
 
 const mime = {
   '.html': 'text/html',
+  '.xml': 'application/xml',
+  '.txt': 'text/plain',
   '.js': 'text/javascript',
   '.frag': 'text/plain',
-  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
   '.jpg': 'image/jpeg',

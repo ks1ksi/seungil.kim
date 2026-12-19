@@ -13,7 +13,7 @@ for (const path of await readdir('dist', { recursive: true, withFileTypes: true 
   const body = await readFile(name);
   files++;
   queue.push({ path: relative === 'index.html' ? '' : relative, body });
-  if (/\.(?:webp|woff|js|svg|frag)$/.test(relative)) {
+  if (/\.(?:webp|woff2|js|svg|frag)$/.test(relative)) {
     const digest = createHash('sha256').update(body).digest('hex').slice(0, 12);
     queue.push({ path: relative + '?v=' + digest, body, versioned: true });
   }
@@ -37,7 +37,23 @@ async function verify({ path, body, versioned }) {
   if (path.startsWith('planet.frag')) {
     assert.match(response.headers.get('content-type') || '', /^text\/plain\b/i);
   }
+  if (path === 'sitemap.xml')
+    assert.match(response.headers.get('content-type') || '', /^(?:text|application)\/xml\b/i);
+  if (path.startsWith('fonts/') && path.includes('.woff2'))
+    assert.match(response.headers.get('content-type') || '', /^font\/woff2\b/i);
   const deployed = Buffer.from(await response.arrayBuffer());
+  if (path === 'robots.txt') {
+    assert.match(response.headers.get('content-type') || '', /^text\/plain\b/i);
+    // Cloudflare can prepend content-signal comments. Verify every directive.
+    const directives = (buffer) =>
+      buffer
+        .toString()
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line && !line.startsWith('#'));
+    assert.deepEqual(directives(deployed), directives(body));
+    return;
+  }
   assert(deployed.equals(body), 'Bytes differ from the build');
 }
 

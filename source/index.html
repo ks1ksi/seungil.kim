@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#04070e">
   <title>Seungil Kim · Software Engineer</title>
+  <!-- PRELOAD -->
   <link rel="canonical" href="https://seungil.kim/">
   <meta name="description" content="Seungil Kim, a software engineer in South Korea. Read my blog, explore my code or get in touch.">
   <meta property="og:title" content="Seungil Kim · seungil.kim">
@@ -15,8 +16,29 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Seungil Kim · Software Engineer, beside a blue ringed planet">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "ProfilePage",
+      "url": "https://seungil.kim/",
+      "mainEntity": {
+        "@type": "Person",
+        "name": "Seungil Kim",
+        "jobTitle": "Software Engineer",
+        "url": "https://seungil.kim/",
+        "sameAs": [
+          "https://ks1ksi.io/",
+          "https://github.com/ks1ksi",
+          "https://www.linkedin.com/in/ks1ksi/",
+          "https://www.instagram.com/ks1ksi/",
+          "https://solved.ac/profile/ksi990302"
+        ]
+      }
+    }
+  </script>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="preload" href="fonts/DMSans_400Regular.woff" as="font" type="font/woff" crossorigin>
+  <link rel="preload" href="fonts/DMSans_400Regular.woff2" as="font" type="font/woff2" crossorigin>
   <!-- STYLE -->
   <noscript><style>.sky{--sky-image:url(assets/sky-medium.webp)}#photos{display:none}</style></noscript>
   <!-- SCRIPTS -->
@@ -139,10 +161,10 @@
       <div class="picker" role="group" aria-label="Switch planets">
         <span class="planet-label" id="planetName" aria-hidden="true">Caelum</span>
         <span class="dash"></span>
-        <button aria-label="Caelum" aria-pressed="true" data-world="caelum"><img alt="" src="assets/hd/caelum-thumb.webp"></button>
-        <button aria-label="Ember" aria-pressed="false" data-world="ember"><img alt="" src="assets/hd/ember-thumb.webp"></button>
-        <button aria-label="Pelagos" aria-pressed="false" data-world="pelagos"><img alt="" src="assets/hd/pelagos-thumb.webp"></button>
-        <button aria-label="Vesper" aria-pressed="false" data-world="vesper"><img alt="" src="assets/hd/vesper-thumb.webp"></button>
+        <button aria-label="Caelum" aria-pressed="true" data-world="caelum"><img alt="" width="36" height="36" fetchpriority="low" src="assets/hd/caelum-thumb.webp"></button>
+        <button aria-label="Ember" aria-pressed="false" data-world="ember"><img alt="" width="36" height="36" fetchpriority="low" src="assets/hd/ember-thumb.webp"></button>
+        <button aria-label="Pelagos" aria-pressed="false" data-world="pelagos"><img alt="" width="36" height="36" fetchpriority="low" src="assets/hd/pelagos-thumb.webp"></button>
+        <button aria-label="Vesper" aria-pressed="false" data-world="vesper"><img alt="" width="36" height="36" fetchpriority="low" src="assets/hd/vesper-thumb.webp"></button>
       </div>
     </footer>
     <div role="status" id="current-world">Selected planet Caelum</div>

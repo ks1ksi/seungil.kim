@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { Script } from 'node:vm';
 import { render } from './document.mjs';
 import { runtime, scripts, versioned } from './build.mjs';
+import { skies } from '../source/scene/sky.js';
 const text = (n) => readFileSync('dist/' + n, 'utf8');
 const files = runtime();
 for (const [name, body] of files)
@@ -30,6 +31,20 @@ assert.equal(new Set(targets).size, 7);
 assert.equal(targets[0], './');
 for (const a of targets.slice(1, -1)) assert.equal(new URL(a).protocol, 'https:');
 assert.equal(new URL(targets.at(-1)).protocol, 'mailto:');
+const canonical = html.match(/<link rel="canonical" href="([^"]+)"/)[1];
+assert.equal(canonical, 'https://seungil.kim/');
+assert(html.includes('<meta property="og:url" content="' + canonical + '">'));
+const profile = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1]);
+assert.equal(profile['@context'], 'https://schema.org');
+assert.equal(profile['@type'], 'ProfilePage');
+assert.equal(profile.url, canonical);
+assert.equal(profile.mainEntity['@type'], 'Person');
+assert.equal(profile.mainEntity.url, canonical);
+assert(html.includes('<h1>' + profile.mainEntity.name + '<span>.</span></h1>'));
+assert(html.includes('<p><span></span>' + profile.mainEntity.jobTitle + '</p>'));
+assert.deepEqual(profile.mainEntity.sameAs, targets.slice(1, -1));
+assert.equal(text('robots.txt').trim(), 'Sitemap: ' + canonical + 'sitemap.xml');
+assert.deepEqual([...text('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]), [canonical]);
 console.log(targets);
 for (const m of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
   if (m[1].startsWith('data:'))
@@ -42,6 +57,11 @@ for (const ref of html.matchAll(/aria-(?:controls|labelledby|describedby)="([^"]
   for (const id of ref[1].split(/\s+/)) assert(ids.includes(id), 'Invalid ARIA reference #' + id);
 }
 const offline = render(true, files);
+const preload = html.match(/<script>([\s\S]+?)<\/script>/)[1];
+assert(Buffer.byteLength(preload) < 1200);
+new Script(preload, { filename: 'preload.js' });
+for (const path of Object.values(skies)) assert(preload.includes(versioned(path, files)));
+assert(!offline.includes(preload));
 const embeddedIds = Array.from(offline.matchAll(/<script [^>]*id="([^"]+)"/g), (m) => m[1]);
 assert(embeddedIds.includes('orbit-shader') && embeddedIds.includes('orbit-worker'));
 assert(!/<script [^>]*src=/.test(offline));
@@ -87,6 +107,7 @@ for (const [name, coverSize] of Object.entries(worlds)) {
 assert.deepEqual(dimensions('deep-sky'), [2880, 1800]);
 assert.deepEqual(dimensions('satellite'), [240, 240]);
 for (const [key, dims] of Object.entries({
+  'sky-phone': [960, 1440],
   'sky-portrait': [1152, 1440],
   'sky-medium': [1600, 1000],
   'sky-lite': [800, 500],
@@ -105,7 +126,7 @@ const common = [
   'mark.svg',
   'favicon.svg',
   'assets/hd/satellite.webp',
-  ...['DMMono_400Regular', 'DMSans_400Regular', 'DMSans_700Bold'].map((s) => 'fonts/' + s + '.woff'),
+  ...['DMMono_400Regular', 'DMSans_400Regular', 'DMSans_700Bold'].map((s) => 'fonts/' + s + '.woff2'),
   ...Object.keys(worlds).map((s) => 'assets/hd/' + s + '-thumb.webp'),
 ];
 const maps = ['assets/rings.webp', 'assets/hd/caelum.webp'];
@@ -117,6 +138,7 @@ const sizes = {
   shellBytes,
   webgl: size([...common, ...maps, 'assets/hd/deep-sky.webp', 'planet.frag']),
   portrait: size([...common, ...maps, 'assets/sky-portrait.webp', 'planet.frag']),
+  phone: size([...common, 'assets/rings.webp', 'assets/small/caelum.webp', skies.phone, 'planet.frag']),
   saveData: size([...common, 'assets/sky-lite.webp']),
   software: size([
     ...common,
@@ -131,6 +153,7 @@ const budgets = {
   shellBytes: 110000,
   webgl: 1200000,
   portrait: 880000,
+  phone: 455000,
   saveData: 260000,
   software: 1300000,
 };

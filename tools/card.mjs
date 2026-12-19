@@ -4,7 +4,7 @@ import { chromium } from 'playwright-core';
 const dist = new URL('../dist/', import.meta.url);
 const uri = (file, type = 'image/webp') =>
   'data:' + type + ';base64,' + readFileSync(new URL(file, dist)).toString('base64');
-const font = (file) => uri('fonts/' + file + '.woff', 'font/woff');
+const font = (file) => uri('fonts/' + file + '.woff2', 'font/woff2');
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });

@@ -1,4 +1,5 @@
 import { $, standalone, worlds, lowMemory, reducedData } from './config.js';
+import { skies, skyTier } from './sky.js';
 
 // The build supplies a small path-to-digest table. Offline bundles use
 // stable element IDs and perform no fetches.
@@ -13,19 +14,14 @@ const images = new Map();
 export class ImageLoadError extends Error {}
 
 let skyPath;
-export function updateSky(w, h) {
+export function updateSky() {
   const path = standalone
-    ? 'assets/hd/deep-sky.webp'
-    : reducedData
-      ? 'assets/sky-lite.webp'
-      : w / h <= 0.8
-        ? 'assets/sky-portrait.webp'
-        : w * (devicePixelRatio || 1) <= 1600
-          ? 'assets/sky-medium.webp'
-          : 'assets/hd/deep-sky.webp';
+    ? skies.large
+    : skies[skyTier(innerWidth, innerHeight, devicePixelRatio || 1, reducedData)];
   if (path !== skyPath) {
     skyPath = path;
-    $('sky').style.setProperty('--sky-image', 'url("' + asset(path) + '")');
+    const target = standalone ? $('sky') : document.documentElement;
+    target.style.setProperty('--sky-image', 'url("' + asset(path) + '")');
   }
 }
 

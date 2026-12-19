@@ -123,8 +123,23 @@ async function controls(page) {
 
 async function online(page, home) {
   await page.addInitScript(installAudioProbe);
+  const skies = [];
+  page.on('request', (req) => {
+    const path = new URL(req.url()).pathname;
+    if (path.includes('sky-') || path.endsWith('deep-sky.webp')) skies.push(path);
+  });
   await page.goto(home);
   await world(page, 'caelum');
+  assert.deepEqual(skies, ['/assets/sky-phone.webp'], 'Only the phone sky should load');
+  assert.equal(
+    await page.locator('link[rel=preload][as=image]').getAttribute('fetchpriority'),
+    'high'
+  );
+  await page.locator('#still').evaluate(async (el) => {
+    await Promise.allSettled(el.getAnimations().map((animation) => animation.finished));
+  });
+  if (await page.evaluate(() => CSS.supports('transition-behavior', 'allow-discrete')))
+    assert(await page.locator('#still').isHidden(), 'Unused poster still participates in layout');
   await soundOn(page);
   await page.locator('#volume').focus();
   await page.keyboard.press('ArrowRight');
@@ -228,7 +243,7 @@ async function limitedDevice(browser, home) {
     });
     await page.goto(home);
     await page.waitForLoadState('networkidle');
-    assert(paths.includes('/assets/sky-lite.webp'));
+    assert.deepEqual(paths.filter((path) => path.includes('sky')), ['/assets/sky-lite.webp']);
     assert(!paths.includes('/planet.frag'));
     await page.locator('#sound').click();
     await page.locator('#notice.show').waitFor();
@@ -255,6 +270,7 @@ async function withoutScripts(browser, home) {
     assert.equal(await page.locator('button:visible').count(), 0, 'Scriptless controls should be hidden');
     assert(await page.locator('#still img[src*="caelum-cover"]').isVisible());
     assert(requests.includes('/assets/hd/caelum-cover.webp'));
+    assert.deepEqual(requests.filter((path) => path.includes('sky')), ['/assets/sky-medium.webp']);
     assert(!requests.some((s) => /\.js$|\.frag$/.test(s)));
   } finally {
     await page.close();

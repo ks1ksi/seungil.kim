@@ -112,7 +112,7 @@ function resize() {
   baseY = planet.offsetTop;
   view.fitX = baseX;
   view.fitY = baseY;
-  updateSky(w, h);
+  updateSky();
   stars.resize(w, h);
   effects.resize(w, h, priorTier);
   if (renderer.started) settleResolution();
