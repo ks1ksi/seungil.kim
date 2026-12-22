@@ -137,6 +137,10 @@
   width: 25px;
   height: 25px;
 }
+#skyline-cat .rk-pause[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
 #skyline-cat button[aria-pressed='true'] .rk-off,
 #skyline-cat button[aria-pressed='false'] .rk-on {
   display: none;

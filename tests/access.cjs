@@ -72,8 +72,81 @@ async function inspect(engine) {
     await b.close()
   }
 }
+async function inputs(engine) {
+  const b = await engine.launch(engine === chromium ? { executablePath: engine.executablePath() } : {})
+  try {
+    const page = await b.newPage({ viewport: { width: 1180, height: 800 }, reducedMotion: 'no-preference' })
+    page.setDefaultTimeout(3200)
+    await page.clock.install({ time: new Date('2026-12-19T16:00:00Z') })
+    await page.clock.pauseAt(new Date('2026-12-19T16:00:01Z'))
+    await page.goto(url)
+    await page.clock.runFor(160)
+    const el = (q) => page.locator(q)
+    const mode = () => el('main').getAttribute('data-mode')
+
+    // The second finger lands while the first is still down.
+    await el('.rk-action').click()
+    const handled = await el('.rk-action').evaluate((action) =>
+      [true, false].map((isPrimary, i) => {
+        const e = new PointerEvent('pointerdown', {
+          pointerId: i + 1,
+          pointerType: 'touch',
+          isPrimary,
+          button: 0,
+          bubbles: true,
+          cancelable: true,
+        })
+        action.dispatchEvent(e)
+        return e.defaultPrevented
+      })
+    )
+    assert.deepEqual(handled, [true, true])
+
+    // Returning from a clicked link, Space resumes. Keyboard focus stays put.
+    await page.evaluate(() => {
+      for (const a of document.querySelectorAll('nav a')) a.addEventListener('click', (e) => e.preventDefault())
+    })
+    await el('.rk-blog').click()
+    assert.equal(await mode(), 'paused')
+    await page.keyboard.press('Space')
+    assert.equal(await mode(), 'running')
+    await el('.rk-blog').focus()
+    await page.keyboard.press('Enter')
+    assert.equal(await mode(), 'paused')
+    assert.equal(await el('.rk-blog').evaluate((a) => a === document.activeElement), true)
+
+    // Holding Enter is a single press.
+    await page.keyboard.press('Escape')
+    await el('.rk-action').evaluate((action) => {
+      window.clicks = 0
+      action.addEventListener('click', () => window.clicks++)
+      action.focus()
+    })
+    for (let i = 0; i < 5; i++) await page.keyboard.down('Enter')
+    await page.keyboard.up('Enter')
+    assert.equal(await page.evaluate(() => window.clicks), 1)
+
+    // Pausing a finished run leaves the background motion setting alone.
+    await page.clock.runFor(5000)
+    assert.equal(await mode(), 'over')
+    assert.equal(await el('.rk-pause').getAttribute('aria-disabled'), 'true')
+    await page.keyboard.press('p')
+    await el('.rk-pause').evaluate((button) => button.click())
+    await page.keyboard.press('Escape')
+    assert.equal(await el('.rk-pause').getAttribute('aria-pressed'), 'false')
+    assert.equal(await el('.rk-pause').getAttribute('aria-disabled'), 'false')
+    await page.keyboard.press('p')
+    assert.equal(await el('.rk-pause').getAttribute('aria-pressed'), 'true')
+    console.log(engine.name(), 'second finger, links, held Enter and pause after a loss passed')
+  } finally {
+    await b.close()
+  }
+}
 ;(async () => {
-  for (const engine of [chromium, webkit, firefox]) await inspect(engine)
+  for (const engine of [chromium, webkit, firefox]) {
+    await inspect(engine)
+    await inputs(engine)
+  }
 })().catch((e) => {
   console.error(e)
   process.exitCode = 1

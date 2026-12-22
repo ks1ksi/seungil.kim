@@ -44,15 +44,18 @@ async function check(engine) {
     await click('#published')
     assert.notEqual(await image('#standard'), study)
     if (engine === chromium) {
-      for (const [selector, file] of [
-        ['#mini', 'favicon-16x16.png'],
-        ['#standard', 'favicon-32x32.png'],
-        ['#og', 'assets/rooftops.png'],
-        ['#ios', 'apple-touch-icon.png'],
-        ['#android', 'assets/cheese-maskable.png'],
+      // Gradients and fractional scaling round differently between Chromium
+      // releases. Tab icons use neither and must match exactly. `edges` is the
+      // share of pixels that may differ by more than a slight shade.
+      for (const [selector, file, shade, edges] of [
+        ['#mini', 'favicon-16x16.png', 0, 0],
+        ['#standard', 'favicon-32x32.png', 0, 0],
+        ['#og', 'assets/rooftops.png', 8, 0],
+        ['#ios', 'apple-touch-icon.png', 8, 0.01],
+        ['#android', 'assets/cheese-maskable.png', 8, 0],
       ]) {
         const bytes = readFileSync('dist/' + file).toString('base64')
-        const matches = await el(selector).evaluate(async (source, png) => {
+        const matches = await el(selector).evaluate(async (source, [png, shade, edges]) => {
           const img = new Image()
           img.src = 'data:image/png;base64,' + png
           await img.decode()
@@ -64,8 +67,12 @@ async function check(engine) {
           ctx.drawImage(img, 0, 0)
           const frame = (c) => c.getImageData(0, 0, img.width, img.height).data
           const original = frame(source.getContext('2d'))
-          return frame(ctx).every((v, i) => v === original[i])
-        }, bytes)
+          const published = frame(ctx)
+          let far = 0
+          for (let i = 0; i < published.length; i += 4)
+            if ([0, 1, 2, 3].some((n) => Math.abs(published[i + n] - original[i + n]) > shade)) far++
+          return far <= edges * img.width * img.height
+        }, [bytes, shade, edges])
         assert.ok(matches, file + ' differs from the preview')
       }
     }

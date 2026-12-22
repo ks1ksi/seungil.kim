@@ -139,6 +139,8 @@ export function mount({ record, outfit, onBest, onOutfit }) {
   function applyPause() {
     const stop = run.paused || (!active() && !motion)
     pause.setAttribute('aria-pressed', String(stop))
+    // Keep keyboard focus here; a disabled button would also swallow Space and R.
+    pause.setAttribute('aria-disabled', String(run.status === 'over'))
     pause.setAttribute('aria-label', stop ? 'Resume' : active() ? 'Pause game' : 'Pause motion')
     sound.hold(quiet() || run.paused)
   }
@@ -216,6 +218,8 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     wake()
   }
   function togglePause() {
+    // The motion setting belongs to the start screen, not the result of a run.
+    if (run.status === 'over') return
     if (active()) {
       run.paused = !run.paused
       if (run.paused) saveBest()
@@ -283,7 +287,8 @@ export function mount({ record, outfit, onBest, onOutfit }) {
   let consumed = false
   action.addEventListener('pointerdown', (e) => {
     if (e.isPrimary) consumed = false
-    if (e.button === 0 && e.isPrimary && active() && !run.paused) {
+    // Browsers send no click for a second finger, so every contact jumps here.
+    if (e.button === 0 && active() && !run.paused) {
       consumed = true
       e.preventDefault()
       play()
@@ -298,9 +303,9 @@ export function mount({ record, outfit, onBest, onOutfit }) {
   cheese.addEventListener('click', changeOutfit)
   scarf.addEventListener('click', changeOutfit)
   speaker.addEventListener('click', () => speaker.setAttribute('aria-pressed', String(sound.toggle())))
-  // A mouse click on a setting must not consume the next spacebar jump.
+  // A mouse click on a setting or link must not consume the next spacebar jump.
   // Deliberate keyboard focus still activates each native button normally.
-  for (const button of [cheese, speaker, scarf, pause, home]) {
+  for (const button of [cheese, speaker, scarf, pause, home, ...links]) {
     button.addEventListener('click', (e) => {
       if (e.detail > 0 && document.activeElement === button) action.focus({ preventScroll: true })
     })
@@ -311,6 +316,8 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     })
   document.addEventListener('keydown', (ev) => {
     if (ev.altKey || ev.metaKey || ev.ctrlKey || ev.isComposing || quiet()) return
+    // A held Enter repeats native clicks. One press is one jump, as with Space.
+    if (ev.key === 'Enter' && ev.repeat && ev.target === action) return ev.preventDefault()
     const keys = ['Space', 'ArrowUp', 'KeyW', 'KeyP', 'Escape', 'KeyR', 'KeyC']
     if (!keys.includes(ev.code)) return
     if (ev.code === 'Space' && ev.target !== document.body && ev.target !== action) return
