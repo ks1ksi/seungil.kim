@@ -649,20 +649,21 @@ export class Scene {
         if (item.kind === 'star') this.star(x, y + (calm ? 0 : Math.sin(t * 4 + item.x) * 1.2), calm ? 0.45 : t + item.x * 0.056, run.bonus > 0)
         else this.snack(item.kind, x, y, calm ? 0 : t)
       }
+    // Bursts stay behind Cheese, whose face they would hide.
+    if (!calm) for (const p of this.pows) if (p.kind === 'pow') this.blast(p.x - scroll + 14, ground + p.y, p.r, (t - p.t) / p.life, p.color, p.turn)
     this.actor(run, t, calm)
     if (!calm) {
       for (const p of this.pows) {
         const age = (t - p.t) / p.life
         const x = p.x - scroll
         const y = ground + p.y
-        if (p.kind === 'pow') this.blast(x + 14, y, p.r, age, p.color, p.turn)
-        else if (p.kind === 'ring') {
+        if (p.kind === 'ring') {
           c.strokeStyle = p.color
           c.lineWidth = 3 * (1 - age)
           c.beginPath()
           c.ellipse(x, y, 8 + age * 18, 3 + age * 5, 0, 0, 7)
           c.stroke()
-        } else {
+        } else if (p.kind === 'dust') {
           c.fillStyle = '#fff'
           c.globalAlpha = 0.85 * (1 - age)
           for (const [dx, r] of [[-7, 3.4], [0, 4.2], [7, 3]]) {
