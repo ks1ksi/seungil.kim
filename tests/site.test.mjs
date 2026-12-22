@@ -34,6 +34,10 @@ test('static profile, social card and public links stay in sync', () => {
   const links = Array.from(html.matchAll(/<a [^>]*href="([^"]+)"/g), (m) => m[1])
   assert.equal(new Set(links).size, 6)
   assert.equal(links.length, LIGHTS)
+  // The printed address must name the destination it opens.
+  const shown = Array.from(html.matchAll(/<small>([^<]+)<\/small>/g), (m) => m[1])
+  assert.equal(shown.length, LIGHTS)
+  for (const [i, text] of shown.entries()) assert.ok(links[i].includes(text.replace(/^@/, '')), text)
   assert.equal(links.pop(), 'mailto:me@ks1ksi.io')
   assert.deepEqual(links, meta.mainEntity.sameAs)
   assert.equal(meta.mainEntity.sameAs.at(-1), 'https://solved.ac/profile/ksi990302')

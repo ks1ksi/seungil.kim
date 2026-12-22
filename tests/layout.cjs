@@ -91,6 +91,10 @@ async function check(engine) {
             }
           }
           one('.rk-home').click()
+          if ([...document.querySelectorAll('.rk-slot')].some((e) => getComputedStyle(e).visibility !== 'hidden'))
+            issues.push('stars before the run')
+          if (new Set([...document.querySelectorAll('nav a')].map((a) => get(a).width.toFixed() + get(a).height.toFixed())).size > 1)
+            issues.push('unequal links')
           const pageH = one('main').offsetHeight
           if (Math.abs(box('nav').bottom - height) > 1 || box('.rk-stage').top !== 0)
             issues.push('viewport not filled')
@@ -114,7 +118,8 @@ async function check(engine) {
           one('.rk-score b').textContent = '1000'
           if (one('.rk-hint, .rk-prize, .rk-outfit')) issues.push('gameplay message overlay')
           one('.rk-course').setAttribute('data-double', '')
-          inspect([...hud, '.rk-course'])
+          one('.rk-tip').hidden = false
+          inspect([...hud, '.rk-course', '.rk-tip'])
           one('.rk-pause').click()
           inspect([...hud, '.rk-course', '.rk-finish', '.rk-invitation'])
           return [...new Set(issues)]

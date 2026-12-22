@@ -7,7 +7,7 @@ import { starIcon } from './sprites.mjs'
 import { label } from './lettering.mjs'
 import { createSound } from './sound.mjs'
 
-export function mount({ record, outfit, onBest, onOutfit }) {
+export function mount({ record, outfit, novice = false, onBest, onOutfit, onLearned = () => {} }) {
   const root = document.getElementById('skyline-cat')
   const $ = (selector) => root.querySelector(selector)
   const links = [...root.querySelectorAll('nav a')]
@@ -33,6 +33,7 @@ export function mount({ record, outfit, onBest, onOutfit }) {
   const course = $('.rk-course')
   const menu = $('.rk-menu')
   const finish = $('.rk-finish')
+  const tip = $('.rk-tip')
   const scene = new Scene($('.rk-sky'))
   const sound = createSound()
   const reduced = window.matchMedia('(prefers-reduced-motion:reduce)')
@@ -47,11 +48,27 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     bestChanged = false,
     outfitTimer
   let lostAt = -Infinity
+  let target = 0,
+    lessons = 0
   const valid = (n) => Number.isFinite(n) && n > 0
   const flights = new Flights(root, links, (i) => {
     if (motion) sound.effect('arrive', i + 1)
   })
   const active = () => run.status === 'running'
+  const touch = window.matchMedia('(pointer: coarse)').matches
+  if (ko) tip.lang = 'ko'
+  tip.textContent = touch
+    ? words('탭해서 점프 · 공중에서 한 번 더!', 'Tap to jump · again in midair!')
+    : words('Space로 점프 · 공중에서 한 번 더!', 'Space to jump · again in midair!')
+  // Show the controls to a newcomer for the first seconds of a run, until
+  // the first double jump or the third attempt.
+  const teaching = () => novice && active() && !run.paused && run.time < 5
+  function learned() {
+    if (!novice) return
+    novice = false
+    tip.hidden = true
+    onLearned()
+  }
   const quiet = () => !inView || !visible
   function setBest(n) {
     if (valid(n) && Number.isSafeInteger(n)) best = Math.max(best, n)
@@ -165,13 +182,20 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     finish.hidden = title || play
     cheese.hidden = !title
     course.toggleAttribute('data-double', run.bonus > 0)
+    tip.hidden = !teaching()
     score.textContent = run.score
     speed.textContent = run.pace.toFixed(2) + '×'
     action.setAttribute('aria-label', title ? 'Play' : over ? 'Retry' : run.paused ? 'Resume' : 'Jump')
     label($('.rk-face canvas'), title ? 'PLAY' : over ? 'RETRY' : 'RESUME', '#251839')
     if (run.paused || over) {
       label(finish.querySelector('canvas'), over ? 'GAME OVER' : 'PAUSE', '#ffefbf')
-      finish.querySelector('p').textContent = '★ ' + run.score + '  ·  ' + words('최고 점수 ', 'BEST ') + best
+      // The first score of all is not a record worth announcing.
+      const beaten = over && target > 0 && run.score > target && run.score === best
+      const result = finish.querySelector('p')
+      result.toggleAttribute('data-record', beaten)
+      result.textContent = beaten
+        ? words('신기록! ★ ', 'NEW BEST! ★ ') + best
+        : '★ ' + run.score + '  ·  ' + words('최고 점수 ', 'BEST ') + best
     }
     applyPause()
   }
@@ -191,7 +215,10 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     }
     if (motion) scene.fx(name, run, point, clock)
     sound.effect(name, run.lights)
+    if (name === 'double') learned()
     if (name === 'start') {
+      target = best
+      if (novice && ++lessons > 3) learned()
       panels()
       notice.textContent = words('출발!', 'Go!')
     } else if (name === 'collect') {
@@ -270,6 +297,7 @@ export function mount({ record, outfit, onBest, onOutfit }) {
     if (active()) {
       const pace = run.pace.toFixed(2) + '×'
       if (speed.textContent !== pace) speed.textContent = pace
+      if (!tip.hidden && !teaching()) tip.hidden = true
     }
   }
   function animate(now) {

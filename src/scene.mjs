@@ -23,7 +23,8 @@ export class Scene {
   resize(width, height, density = 1) {
     if (!(width > 0 && height > 0)) return
     const shape = clamp(width / height, 0.32, 4.5)
-    const w = Math.round(clamp(288 * shape, 236, 1260))
+    // A phone needs this much road to leave a reaction time at full speed.
+    const w = Math.round(clamp(288 * shape, 272, 1260))
     const h = Math.round(w / shape)
     // A fractional zoom would show some art pixels wider than others. Enlarge
     // the finished frame by a whole number, then let the browser blend only
@@ -48,7 +49,8 @@ export class Scene {
     this.c.imageSmoothingEnabled = false
     this.ground = h - Math.min(110, Math.round(h * 0.215))
     const horizon = this.ground - 64
-    this.anchor = Math.round(clamp(w * 0.208, 47, 164))
+    // On narrow screens Cheese also runs closer to the left edge.
+    this.anchor = Math.round(clamp(w * 0.208 - Math.max(0, 420 - w) * 0.16, 33, 164))
     this.sky = skyScene(w, h, horizon)
     this.city = cityScene(w, h, horizon, this.ground)
   }
@@ -141,7 +143,8 @@ export class Scene {
       }
       for (const item of r.items) {
         const sx = item.x - scroll
-        if (item.taken || sx < -20 || sx > w + 20) continue
+        // Leave the result and the retry button on a clear sky.
+        if (run.status === 'over' || item.taken || sx < -20 || sx > w + 20) continue
         if (ready && w / h > 1.92 && Math.abs(sx - w / 2) < w * 0.2) continue
         if (item.kind === 'star') paintStar(c, sx, ground + item.y, t + item.x * 0.056, run.bonus > 0)
         else drawSnack(c, item.kind, sx, ground + item.y, t)

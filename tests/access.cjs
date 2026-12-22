@@ -21,7 +21,7 @@ async function inspect(engine) {
     await page.clock.runFor(160)
     await el('.rk-cheese').waitFor({ state: 'visible' })
     assert.equal(await el('.rk-name').evaluate((img) => img.complete && img.naturalWidth === 168), true)
-    assert.ok(await el('.rk-sky').evaluate((canvas) => canvas.width === 472 && canvas.height > 600))
+    assert.ok(await el('.rk-sky').evaluate((canvas) => canvas.width === 544 && canvas.height > 600))
     assert.equal(await el('.rk-pause').getAttribute('aria-pressed'), 'true')
     await page.keyboard.press('Space')
     await page.clock.runFor(505)
@@ -138,11 +138,36 @@ async function inputs(engine) {
     await page.keyboard.press('p')
     assert.equal(await el('.rk-pause').getAttribute('aria-pressed'), 'true')
 
+    // A newcomer sees the controls until the first double jump, then never again.
+    const guest = await (await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })).newPage()
+    await guest.clock.install({ time: new Date('2026-12-19T16:00:00Z') })
+    await guest.clock.pauseAt(new Date('2026-12-19T16:00:01Z'))
+    await guest.goto(url)
+    await guest.clock.runFor(160)
+    const tip = guest.locator('.rk-tip')
+    assert.equal(await tip.isVisible(), false)
+    await guest.keyboard.press('Space')
+    assert.equal(await tip.isVisible(), true)
+    await guest.clock.runFor(4000)
+    assert.equal(await guest.locator('main').getAttribute('data-mode'), 'over')
+    assert.equal(await tip.isVisible(), false)
+    assert.equal(await guest.locator('.rk-finish [data-record]').count(), 0)
+    await guest.keyboard.press('r')
+    assert.equal(await tip.isVisible(), true)
+    await guest.clock.runFor(100)
+    await guest.keyboard.press('Space')
+    assert.equal(await tip.isVisible(), false)
+    await guest.reload()
+    await guest.clock.runFor(160)
+    await guest.keyboard.press('Space')
+    assert.equal(await tip.isVisible(), false)
+    await guest.context().close()
+
     // Fractional zoom is blended from a whole-number enlargement, so every
     // art pixel is equally wide. A whole zoom needs no second copy.
     for (const [width, deviceScaleFactor, enlarge, rendering] of [
       [390, 3, 2, 'auto'],
-      [472, 2, 1, 'pixelated'],
+      [272, 2, 1, 'pixelated'],
     ]) {
       const phone = await b.newPage({ viewport: { width, height: 844 }, deviceScaleFactor })
       await phone.goto(url)
@@ -150,11 +175,11 @@ async function inputs(engine) {
       const [w, style] = await phone
         .locator('.rk-sky')
         .evaluate((canvas) => [canvas.width, getComputedStyle(canvas).imageRendering])
-      assert.equal(w, 472 * enlarge)
+      assert.equal(w, 544 * enlarge)
       assert.ok(style === rendering || (rendering === 'pixelated' && style.endsWith('crisp-edges')), style)
       await phone.close()
     }
-    console.log(engine.name(), 'even art pixels, second finger, links, held Enter and pause after a loss passed')
+    console.log(engine.name(), 'newcomer tip, even art pixels, second finger, links, held Enter and pause after a loss passed')
   } finally {
     await b.close()
   }

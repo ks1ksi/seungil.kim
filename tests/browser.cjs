@@ -24,6 +24,7 @@ async function course(engine, phone, jumps) {
     })
     await page.addInitScript((n) => {
       Math.random = () => n / 4294967296
+      localStorage['seoul-rooftops-best-score-v3'] ??= '5'
     }, seed)
     await page.clock.install({ time: new Date('2026-12-19T13:07:10Z') })
     await page.clock.pauseAt(new Date('2026-12-19T13:07:11Z'))
@@ -70,6 +71,8 @@ async function course(engine, phone, jumps) {
     await advance(0.97)
     assert.equal(await el('a[data-lit]').count(), 1)
     assert.equal(await el('.rk-prize, .rk-hint, .rk-outfit').count(), 0)
+    // A returning player already knows the controls.
+    assert.equal(await el('.rk-tip').isVisible(), false)
     const milestones = [
       [5.51, 6, 6, true],
       [6.33, 8, 4, true],
@@ -101,11 +104,13 @@ async function course(engine, phone, jumps) {
     assert.equal(await score(), final)
     assert.equal(await el('.rk-action').getAttribute('aria-label'), 'Retry')
     assert.ok((await el('.rk-finish p').innerText()).endsWith(String(final)))
+    assert.equal(await el('.rk-finish [data-record]').count(), 1)
     await jump()
     assert.equal(await mode(), 'running')
     assert.equal(await score(), 0)
     await page.clock.runFor(3000)
     assert.equal(await mode(), 'over')
+    assert.equal(await el('.rk-finish [data-record]').count(), 0)
     await page.reload()
     await page.clock.runFor(160)
     assert.equal(await el('main').getAttribute('data-scarf'), 'flower')

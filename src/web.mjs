@@ -1,14 +1,25 @@
 import { mount } from './main.mjs'
 const saveKey = 'seoul-rooftops-best-score-v3'
 const clothingKey = 'seoul-rooftops-cheese-scarf-v1'
-let record, outfit
+const lessonKey = 'seoul-rooftops-controls-v1'
+let record,
+  outfit,
+  novice = true
 try {
   record = Number(localStorage.getItem(saveKey))
   outfit = localStorage.getItem(clothingKey)
+  // Anyone with a score has already found the jump button.
+  novice = !record && !localStorage.getItem(lessonKey)
 } catch {}
 const app = mount({
   record,
   outfit,
+  novice,
+  onLearned: () => {
+    try {
+      localStorage.setItem(lessonKey, '1')
+    } catch {}
+  },
   onBest: (value) => {
     try {
       const other = Number(localStorage.getItem(saveKey))
