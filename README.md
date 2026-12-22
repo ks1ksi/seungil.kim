@@ -65,13 +65,25 @@ npm run bench
 
 저장소 루트의 `cloudflare.config.ts`가 `seungil.kim/*`을 `seungil-kim` Worker에 연결합니다. 배포 대상은 루트의 `dist/`입니다.
 
+`master`에 푸시하면 Cloudflare Workers Builds가 자동으로 배포합니다. 푸시하기 전에 빌드와 전체 검사를 실행하고 `dist/`까지 커밋합니다.
+
 ```sh
 npm run build && npm run test:all
+```
+
+GitHub 커밋의 `Workers Builds: seungil-kim` 검사가 성공하면 공개된 사이트를 확인합니다.
+
+```sh
+npm run verify:live
+npm run verify:play
+```
+
+자동 배포를 쓸 수 없을 때는 Cloudflare에 로그인한 컴퓨터에서 직접 배포합니다.
+
+```sh
 cf deploy dist --dry-run
 cf workers triggers deploy --prebuilt --dry-run
 cf deploy dist --message "seungil.kim $(git rev-parse --short HEAD)"
-npm run verify:live
-npm run verify:play
 ```
 
 `verify:live`는 공개 HTML, 아이콘, 매니페스트, 공유 이미지와 사이트맵을 소스에서 만든 결과와 대조하고 이전 이미지 URL의 이동 경로도 확인합니다. robots.txt는 Cloudflare가 덧붙이는 주석을 제외하고 지시문을 비교합니다. 이전 행성 버전은 [orbit/](orbit/README.md)에 별도로 보관합니다.
