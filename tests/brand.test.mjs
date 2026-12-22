@@ -5,7 +5,7 @@ import { icoFile, svgIcon } from '../tools/cheese/icon-files.mjs'
 import { ids, picks } from '../tools/cheese/catalog.mjs'
 import { portrait, CHIN, CX } from '../tools/cheese/portrait.mjs'
 import { tabMark, BRAND } from '../tools/cheese/mark.mjs'
-import { tabby, coat, UNIT } from '../tools/cheese/tabby.mjs'
+import { tabby, coat, UNIT, EYE } from '../tools/cheese/tabby.mjs'
 
 import atlas from '../src/face-atlas.mjs'
 
@@ -98,7 +98,7 @@ test('Cheese keeps a small head and a fixed jaw through the ear cycle', () => {
     return first < 0 ? 0 : row.findLastIndex(ink) - first + 1
   })
   assert.ok(Math.max(...widths) / UNIT <= 22)
-  for (const ear of [1, 2]) assert.deepEqual(tabby('front', ear).rows.slice(19), still.rows.slice(19))
+  for (const ear of [1, 2]) assert.deepEqual(tabby('front', ear).rows.slice(EYE + 1), still.rows.slice(EYE + 1))
   assert.equal(new Set(atlas.frames.map((f) => f.join(','))).size, 15)
   for (const size of [16, 32, 48, 96]) {
     const { rows } = tabMark(size)
@@ -108,25 +108,28 @@ test('Cheese keeps a small head and a fixed jaw through the ear cycle', () => {
 })
 
 test('the same round eyes and glints survive every turn and close cleanly', () => {
-  // Sample inside the round outline. The fur at the corners varies by pose.
-  const eye = (rows, x) =>
-    [1, 2, 3, 3, 3, 2, 1].map((r, y) => rows[20 + y].slice(x - r, x + r + 1))
-  const left = eye(tabby().rows, atlas.cx - 8)
-  assert.deepEqual(left[2].slice(2, 4), [coat.x, coat.x])
-  assert.equal(left[3][2], coat.w)
+  // Compare the near eye and the inside of the narrower far eye.
+  const eye = (rows, x) => Array.from({ length: 6 }, (_, y) => rows[EYE + 1 + y].slice(x + 1, x + 7))
+  const near = eye(tabby().rows, atlas.cx - 13)
+  assert.deepEqual(near[1].slice(0, 2), [coat.x, coat.x])
+  assert.equal(near[4][4], coat.x)
+  assert.deepEqual(eye(tabby().rows, atlas.cx + 6), near)
   for (const mode of ['front', 'side', 'air']) {
-    const eyes = mode === 'front' ? [-8, 8] : [9]
     const { rows } = tabby(mode)
-    for (const x of eyes) assert.deepEqual(eye(rows, atlas.cx + x), left)
+    assert.deepEqual(eye(rows, atlas.cx - (mode === 'front' ? 13 : 7)), near)
+    if (mode !== 'front') assert.equal(rows[EYE + 3][atlas.cx + 11], coat.x)
     for (const mood of ['blink', 'smile']) {
       assert.ok(!tabby(mode, 0, mood).rows.flat().includes(coat.x))
     }
   }
-  for (const size of [16, 32]) {
+  for (const [size, glint] of [
+    [16, 1],
+    [32, 4],
+  ]) {
     const { rows } = tabMark(size)
     const sparkle = rows.flatMap((row) => row.flatMap((c, x) => (c === coat.x ? [x] : [])))
-    assert.equal(sparkle.length, 2)
-    assert.ok(sparkle[0] < size / 2 && sparkle[1] >= size / 2)
+    assert.equal(sparkle.length, glint * 2)
+    assert.equal(sparkle.filter((x) => x < size / 2).length, glint)
   }
 })
 

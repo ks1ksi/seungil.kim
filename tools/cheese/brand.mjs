@@ -61,8 +61,8 @@ function drawBust(c, id, opts, paws) {
     oval(c, 40, 74, 20, 30, coat.c)
     oval(c, 40, 74, 17, 27, coat.w)
     for (const x of [17, 59]) rect(c, x, 62, 5, 3, coat.r)
-    c.drawImage(kerchief(opts.flower).canvas, 24, 43)
-    blit(c, tabby(), 12, 9)
+    c.drawImage(kerchief(opts.flower).canvas, 24, 41)
+    blit(c, tabby(), 12, 5)
     c.restore()
     return
   }

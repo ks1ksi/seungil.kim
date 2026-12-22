@@ -1,5 +1,5 @@
 import { paintCat } from './cheese.mjs'
-import { clamp, rect, oval, shine, random } from './pixels.mjs'
+import { clamp, rect, oval, shine, random, surface } from './pixels.mjs'
 import { skyScene } from './sky.mjs'
 import { cityScene } from './city.mjs'
 import { paintStar, drawSnack, drawHeart } from './sprites.mjs'
@@ -9,7 +9,8 @@ import { ROOF_TOP } from './roofs.mjs'
 export class Scene {
   constructor(canvas) {
     this.canvas = canvas
-    this.c = canvas.getContext('2d', { alpha: false })
+    this.screen = canvas.getContext('2d', { alpha: false })
+    this.c = surface(1, 1, false)
     // Retired platforms and their raster art can be collected together.
     this.roofs = new WeakMap()
     this.liftBases = new Map()
@@ -19,18 +20,30 @@ export class Scene {
     this.petAt = this.snackAt = -100
     this.dust = Array.from({ length: 22 }, () => [this.random(), this.random(), this.random()])
   }
-  resize(width, height) {
+  resize(width, height, density = 1) {
     if (!(width > 0 && height > 0)) return
     const shape = clamp(width / height, 0.32, 4.5)
     const w = Math.round(clamp(288 * shape, 236, 1260))
     const h = Math.round(w / shape)
+    // A fractional zoom would show some art pixels wider than others. Enlarge
+    // the finished frame by a whole number, then let the browser blend only
+    // the last fraction, which stays under one device pixel.
+    const zoom = (width * density) / (w * 2)
+    const whole = Math.abs(zoom - Math.round(zoom)) < 0.004
+    const enlarge = whole || zoom < 1 ? 1 : Math.max(2, Math.floor(zoom))
+    this.canvas.style.imageRendering = whole ? '' : 'auto'
+    if (w === this.w && h === this.h && enlarge === this.enlarge) return
+    this.enlarge = enlarge
+    this.canvas.width = w * 2 * enlarge
+    this.canvas.height = h * 2 * enlarge
+    this.screen.imageSmoothingEnabled = false
     if (w === this.w && h === this.h) return
     this.w = w
     this.h = h
     // The scenery and collision map share a logical grid. Only the actor
     // has half-pixel features, rendered directly to the larger backing store.
-    this.canvas.width = w * 2
-    this.canvas.height = h * 2
+    this.c.canvas.width = w * 2
+    this.c.canvas.height = h * 2
     this.c.setTransform(2, 0, 0, 2, 0, 0)
     this.c.imageSmoothingEnabled = false
     this.ground = h - Math.min(110, Math.round(h * 0.215))
@@ -196,5 +209,6 @@ export class Scene {
       c.globalAlpha = 1
     }
     if (this.bursts.length) this.bursts = this.bursts.filter((p) => t - p.t <= p.life)
+    this.screen.drawImage(c.canvas, 0, 0, this.canvas.width, this.canvas.height)
   }
 }

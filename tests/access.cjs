@@ -137,7 +137,24 @@ async function inputs(engine) {
     assert.equal(await el('.rk-pause').getAttribute('aria-disabled'), 'false')
     await page.keyboard.press('p')
     assert.equal(await el('.rk-pause').getAttribute('aria-pressed'), 'true')
-    console.log(engine.name(), 'second finger, links, held Enter and pause after a loss passed')
+
+    // Fractional zoom is blended from a whole-number enlargement, so every
+    // art pixel is equally wide. A whole zoom needs no second copy.
+    for (const [width, deviceScaleFactor, enlarge, rendering] of [
+      [390, 3, 2, 'auto'],
+      [472, 2, 1, 'pixelated'],
+    ]) {
+      const phone = await b.newPage({ viewport: { width, height: 844 }, deviceScaleFactor })
+      await phone.goto(url)
+      await phone.locator('.rk-cheese').waitFor({ state: 'visible' })
+      const [w, style] = await phone
+        .locator('.rk-sky')
+        .evaluate((canvas) => [canvas.width, getComputedStyle(canvas).imageRendering])
+      assert.equal(w, 472 * enlarge)
+      assert.ok(style === rendering || (rendering === 'pixelated' && style.endsWith('crisp-edges')), style)
+      await phone.close()
+    }
+    console.log(engine.name(), 'even art pixels, second finger, links, held Enter and pause after a loss passed')
   } finally {
     await b.close()
   }

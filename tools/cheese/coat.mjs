@@ -1,196 +1,107 @@
 // Still poses are baked at the same resolution as the face. Keep the paws
 // planted while the chest, scarf, ears and ringed tail move independently.
-import { surface, stamp, line, rect, oval } from '../../src/pixels.mjs'
-import { coat } from './tabby.mjs'
+import { surface, stamp, rect } from '../../src/pixels.mjs'
+import { coat, Tile } from './tabby.mjs'
 
-const paw = [
-  '..#sccccccccs#..',
-  '.#scwwwwwwwwcs#.',
-  '#scwwwwwwwwwwcs#',
-  '#cwwwwwwwwwwwwc#',
-  '#cwwwswwwwswwwc#',
-  '#scccscccscccsj#',
-  '.#sssjsssjsssj#.',
-  '..############..',
-]
-const shadow = coat['#']
-const stripe = [
-  'brrra....',
-  '.brrra...',
-  '..rbrra..',
-  '...rrbra.',
-  '....rbra.',
-  '.....bra.',
-  '......ra.',
-  '.......a.',
-]
-function foreleg(c, x, spot) {
-  stamp(
-    c,
-    [
-      'ssccwwwwwwcsc',
-      'sccwwwwwwwccs',
-      'scwwwwwwwwwcs',
-      'scwwwwwwwwwcs',
-      'scwwwwwwwwwcs',
-      'scwwwwwwwwwcs',
-      'jswwwwwwwwwcj',
-      '#swwwwwwwwwc#',
-      '#swwwwwwwwwc#',
-      '#scwwwwwwwwc#',
-      '#scwwwwwwwcs#',
-      '#scwwwwwwwcs#',
-      '#scwwwwwwwcs#',
-    ],
-    x,
-    22,
-    coat
-  )
-  if (spot) stamp(c, ['..thhht', '.thaaahht', '.thhharrh', '...ttahht', '.....tt'], x, 25, coat)
-  stamp(c, paw, x - 1, 32, coat)
+// The last row of every still pose is the outline resting on the roof.
+export const FLOOR = 39
+function bake(tile) {
+  const c = surface(tile.w, tile.h)
+  tile.each((x, y, key) => rect(c, x, y, 1, 1, coat[key]))
+  return c
+}
+function paw(body, x, rx, ry = 3.4) {
+  const tile = new Tile(body.w, body.h).oval(x, FLOOR - 0.6 - ry, rx, ry, 'w').outline()
+  tile.rect(x - 2, FLOOR - 3, 1, 2, 's').rect(x + 2, FLOOR - 3, 1, 2, 's')
+  return body.over(tile)
 }
 
 export function sitting() {
-  const c = surface(58, 40)
-  // The rump sits to the left of the shoulders, the white bib falls between them.
-  oval(c, 26, 19, 24, 18, shadow)
-  oval(c, 26, 19, 22, 16, coat.a)
-  oval(c, 24, 18, 19, 15, coat.h)
-  oval(c, 37, 15, 16, 15, shadow)
-  oval(c, 37, 15, 14, 14, coat.s)
-  oval(c, 36, 16, 14, 12, coat.c)
-  oval(c, 36, 17, 13, 11, coat.w)
-  for (const [x, y] of [
-    [9, 10],
-    [13, 7],
-    [17, 5],
-  ])
-    stamp(c, stripe, x, y, coat)
-  oval(c, 14, 24, 14, 12, shadow)
-  oval(c, 15, 23, 13, 11, coat.a)
-  oval(c, 15, 21, 12, 10, coat.h)
-  oval(c, 17, 17, 8, 4, coat.t)
-  stamp(
-    c,
-    [
-      '..brrrraa',
-      '.abbbrrraaa',
-      '..aaarrrraa',
-      '......aaaaaa',
-      '',
-      'brrraa',
-      'bbrrrrraa',
-      'aaarrrraaa',
-      '',
-      '',
-      '.arrrra',
-      '..abrrraaa',
-    ],
-    3,
-    17,
-    coat
-  )
-  stamp(c, paw, 10, 30, coat)
-  oval(c, 36, 30, 13, 5, coat.s)
-  foreleg(c, 38, false)
-  foreleg(c, 23, true)
-  return c
+  const w = 44,
+    h = FLOOR + 1
+  const body = new Tile(w, h)
+  body.oval(17, 27, 15.4, 10.8, 'h').oval(25, 21, 12.6, 16, 'h').outline()
+  body.mark((fur) => {
+    fur.oval(17, 21, 9, 4, 'g')
+    fur.oval(27, 24, 9, 14, 'w')
+    for (const [x, y, n] of [
+      [3, 23, 7],
+      [2, 27, 8],
+      [2, 31, 6],
+    ])
+      fur.rect(x, y, n, 2, 'r')
+  })
+  paw(body, 13, 5.8, 3)
+  // Two short forelegs fall straight from the bib to the roof.
+  for (const x of [22, 32]) {
+    const leg = new Tile(w, h).rect(x - 3, 29, 7, 6, 'w').oval(x, FLOOR - 4.2, 4.5, 3.6, 'w').outline()
+    leg.rect(x - 3, 27, 7, 3, 'w')
+    leg.rect(x - 2, FLOOR - 3, 1, 2, 's').rect(x + 2, FLOOR - 3, 1, 2, 's')
+    body.over(leg)
+  }
+  return bake(body)
 }
 
 export function resting() {
-  const c = surface(104, 48)
-  oval(c, 38, 21, 38, 18, shadow)
-  oval(c, 38, 21, 36, 16, coat.a)
-  oval(c, 38, 19, 34, 14, coat.h)
-  oval(c, 43, 14, 30, 8, coat.t)
-  oval(c, 50, 29, 26, 7, coat.c)
-  oval(c, 61, 18, 14, 15, coat.w)
-  for (const [x, y] of [
-    [14, 10],
-    [21, 7],
-    [29, 6],
-    [36, 6],
-    [43, 6],
-  ]) {
-    stamp(c, stripe, x, y, coat)
-    stamp(c, ['.rra', '..ra', '..ra', '...a'], x + 5, y + 6, coat)
-  }
-  oval(c, 19, 26, 16, 11, coat.a)
-  oval(c, 18, 23, 14, 10, coat.h)
-  for (let i = 0; i < 3; i++) {
-    line(c, 5 + i, 18 + i * 4, 16 - i, 22 + i * 4, coat.r, 2)
-    line(c, 6 + i, 19 + i * 4, 12 - i, 21 + i * 4, coat.b)
-  }
-  oval(c, 25, 34, 12, 5, shadow)
-  oval(c, 25, 33, 10, 5, coat.s)
-  oval(c, 24, 31, 9, 4, coat.c)
-  stamp(c, paw, 26, 32, coat)
-  // One forepaw tucked under the chin. The other hangs over the roof edge.
-  oval(c, 64, 34, 16, 5, shadow)
-  oval(c, 64, 34, 14, 3, coat.s)
-  stamp(c, paw, 69, 32, coat)
-  line(c, 65, 25, 87, 26, shadow, 13)
-  line(c, 86, 27, 90, 35, shadow, 12)
-  line(c, 65, 26, 88, 27, coat.c, 10)
-  line(c, 87, 28, 91, 36, coat.w, 9)
-  line(c, 75, 26, 88, 27, coat.w, 7)
-  stamp(c, ['..ahhhht', '..thhaahh', '...taarra', '....tthht'], 79, 29, coat)
-  stamp(c, ['#ccwwwwwws#', '#ccwwwwwws#', '#scwwwwwws#', '.#sscscsj#.', '..#######..'], 90, 42, coat)
-  return c
+  const body = new Tile(100, FLOOR + 1)
+  body.oval(48, 26, 29, 12, 'h', 2.3).oval(31, 27, 14, 11.4, 'h').outline()
+  body.mark((fur) => {
+    fur.oval(46, 17, 22, 3, 'g')
+    fur.oval(58, 37, 24, 6, 'w')
+    for (const [x, n] of [
+      [38, 7],
+      [46, 8],
+      [54, 7],
+    ])
+      fur.rect(x, 13, 3, n, 'r')
+    for (const [x, y, n] of [
+      [16, 23, 7],
+      [17, 27, 8],
+      [18, 31, 6],
+    ])
+      fur.rect(x, y, n, 2, 'r')
+  })
+  paw(body, 38, 7, 3)
+  // Both forepaws are stretched out below the chin.
+  paw(body, 88, 7, 3)
+  paw(body, 79, 7.5, 3.4)
+  return bake(body)
 }
 
-const tartan = {
-  r: '#e53947',
-  h: '#ff7365',
-  n: '#282748',
-  a: '#9c2244',
-  b: '#5d4867',
-  g: '#ffad71',
-}
+const tartan = { R: '#e93f4c', H: '#ff7a7c', D: '#a52a48', N: '#35336a' }
+const floral = { R: '#fff2cd', H: '#fffcf1', D: '#f2c48c', N: '#fff2cd' }
 export function kerchief(flower) {
-  const c = surface(34, 16)
-  for (let i = 0; i < 34; i++) {
-    const x = Math.abs(i - 16.5)
-    const top = 4 - Math.floor(x / 4)
-    const end = top + 9 + Math.max(0, 2 - Math.floor(x / 2))
-    rect(c, i, top, 1, end - top + 1, shadow)
-    if (i === 0 || i === 33) continue
-    for (let j = top + 1; j < end; j++) {
-      const band = i % 10,
-        cross = j - top
-      const horizontal = cross === 4 || cross === 5
-      const ink =
-        band < 3
-          ? horizontal
-            ? 'n'
-            : 'b'
-          : horizontal
-            ? 'n'
-            : band === 4
-              ? 'g'
-              : cross === 2
-                ? 'h'
-                : cross >= 7
-                  ? 'a'
-                  : 'r'
-      rect(c, i, j, 1, 1, flower ? (cross < 7 ? '#fff2cd' : '#fffcf1') : tartan[ink])
-    }
-  }
-  if (flower) {
+  const c = surface(34, 20)
+  const cloth = new Tile(34, 20)
+  // The loose end is outlined on its own and hangs over the bib.
+  const end = new Tile(34, 20)
+  end.polygon(
+    [
+      [18, 8],
+      [26, 8],
+      [27, 18.5],
+      [20, 18.5],
+    ],
+    'R'
+  )
+  end.mark((ink) => ink.rect(0, 14, 34, 2, 'N').rect(0, 17, 34, 1, 'D'))
+  cloth.over(end.outline())
+  const band = new Tile(34, 20).oval(16.5, 6, 14.4, 4.4, 'R', 3).outline()
+  band.mark((ink) => {
+    ink.rect(0, 3, 34, 1, 'H')
+    for (let x = 5; x < 34; x += 8) ink.rect(x, 0, 2, 20, 'N')
+    ink.rect(0, 8, 34, 1, 'D')
+  })
+  cloth.over(band)
+  const palette = { ...(flower ? floral : tartan), '#': coat['#'] }
+  cloth.each((x, y, key) => rect(c, x, y, 1, 1, palette[key]))
+  if (flower)
     for (const [x, y] of [
-      [2, 2],
-      [9, 4],
-      [17, 5],
-      [25, 3],
-    ]) {
-      stamp(c, ['..yy...', '.xyyx..', 'yyroy.g', 'yyoryg.', '.xyyx..', '..yy...'], x, y, {
-        y: '#ffcd39',
-        o: '#fb8817',
-        r: '#e67326',
-        g: '#5b9875',
-        x: '#ffffff',
-      })
-    }
-  }
+      [4, 4],
+      [13, 5],
+      [25, 4],
+      [21, 12],
+    ])
+      stamp(c, ['.y.', 'yoy', '.yg'], x, y, { y: '#ffbf2e', o: '#f07a22', g: '#5b9875' })
   return c
 }

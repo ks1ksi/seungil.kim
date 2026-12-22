@@ -114,20 +114,29 @@ export function mount({ record, outfit, onBest, onOutfit }) {
   // paint. Avoid a synchronous layout in the parser's startup task.
   let lastWidth = 0,
     lastHeight = 0,
-    lastPageHeight = 0
+    lastPageHeight = 0,
+    lastDensity = 0
   function resize() {
     const bounds = stage.getBoundingClientRect()
     if (!bounds.width || !bounds.height) return
     const heightOfPage = root.clientHeight
-    if (bounds.width === lastWidth && bounds.height === lastHeight && heightOfPage === lastPageHeight) return
+    const density = window.devicePixelRatio || 1
+    if (
+      bounds.width === lastWidth &&
+      bounds.height === lastHeight &&
+      heightOfPage === lastPageHeight &&
+      density === lastDensity
+    )
+      return
+    lastDensity = density
     lastWidth = bounds.width
     lastHeight = bounds.height
     lastPageHeight = heightOfPage
-    scene.resize(bounds.width, bounds.height)
+    scene.resize(bounds.width, bounds.height, density)
     flights.resize(scene, bounds)
     const ratio = bounds.height / scene.h
-    // Leave room for the 37-pixel sitting pose, the name and its pointer.
-    const height = Math.round(39 * ratio + 31)
+    // Leave room for the 35-pixel sitting pose, the name and its pointer.
+    const height = Math.round(37 * ratio + 31)
     cheese.style.left = (scene.anchor / scene.w) * 100 + '%'
     cheese.style.top = Math.round(scene.ground * ratio - height) + 'px'
     cheese.style.width = Math.round(Math.max(62, 52 * ratio)) + 'px'

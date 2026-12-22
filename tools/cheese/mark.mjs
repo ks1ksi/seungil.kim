@@ -8,18 +8,18 @@ export const BRAND = HERO
 const mini = [
   '................',
   '.##..........##.',
-  '.#t#........#t#.',
-  '.#tp########pt#.',
-  '.#tfthrahrahtf#.',
-  '.#htarrhhrrath#.',
-  '.#ahltthhttlha#.',
-  '#bra#tthhtt#arb#',
-  '#hhxkkhhhhxkkhh#',
-  '#ahkkkhtthkkkha#',
-  '#rhfitcllctifhr#',
-  '.#tcwwwnnwwwct#.',
-  '.#acwdwddwdwca#.',
-  '..##ccdccdcc##..',
+  '.#h#........#h#.',
+  '.#hp########ph#.',
+  '.#hhrhhrrhhrhh#.',
+  '.#hhrhhrrhhrhh#.',
+  '#ahhtttttttthha#',
+  '#ahxkkhcchxkkha#',
+  '#ahkkkhcchkkkha#',
+  '#rhkkkhcchkkkhr#',
+  '#ahkikcwwckikha#',
+  '.#fpcwwnnwwcpf#.',
+  '.#hwwwwddwwwwh#.',
+  '..##wwwwwwww##..',
   '....########....',
   '................',
 ]
@@ -29,40 +29,41 @@ const standard = [
   '',
   '',
   '..........###',
-  '.........#tt#',
-  '........#tlt#',
-  '.......#tlft#',
-  '......#tlfpt#',
-  '.....#tlfppt#',
-  '#######lfppt#',
-  'tarhtthtfpta#',
-  'tarhtarrhtta#',
-  'htatharhttha#',
-  'thtlhhahtara#',
-  'htlllthharrha#',
-  'htllclltthaha#',
-  'httllltthhaah#',
-  'httl###thrraa#',
-  'tth#kkk#trhha#',
-  'ttt#kkk#tthha#',
-  'htl#kkk#tarrh#',
-  'ttlciiittthhh#',
-  'pfclllttffhra#',
-  'ndclccltffthcccc',
-  'dwwwwwwcltha#',
-  'wdwwdwwccltcccc',
-  'wwddwwcclsa#',
-  'wwwwwccss##',
-  'ccccss###',
-  '######',
+  '.........#hh#',
+  '........#hph#',
+  '.......#hpph#',
+  '#######hhpph#',
+  'rhhrrhhhhpha#',
+  'rhhrrhhhhhha#',
+  'rhhrrhhhhhhha#',
+  'rhhhrttthhhha#',
+  'rtttttttthhha#',
+  'ttttttttthhhha#',
+  'ctthkkkkhhhhha#',
+  'ctxkkkkkkhhrra#',
+  'ccxkkkkkkhhhha#',
+  'cchkkkkkkhhhha#',
+  'cchkkkkkkhhrra#',
+  'cchkiiiikhhhaa#',
+  'wccciqqicffhaa#',
+  'nwwwwwwwffpfa#',
+  'nwwwwwwwwffa#ccc',
+  'dwwwwwwwwwha#',
+  'wdwwdwwwwha#cccc',
+  'wwddwwwwwa#',
+  'wwwwwwwss#',
+  'wwwwwss##',
+  '#######',
+  '',
   '',
   '',
   '',
 ].map((half) => {
-  const row = half.padEnd(16, '.')
+  const row = half.replace('x', 'h').padEnd(16, '.')
   return [...row].reverse().join('') + row
 })
-standard[17] = standard[17].replaceAll('#kkk#', '#xkk#')
+// Both catchlights sit on the left, as they do in the game.
+for (const y of [14, 15]) standard[y] = standard[y].replace(/kkkkkk/g, 'kxxkkk')
 
 export function tabMark(size, id = BRAND, options = {}) {
   if (id === BRAND) {
@@ -76,7 +77,7 @@ export function tabMark(size, id = BRAND, options = {}) {
     const { rows } = tabby()
     const map = (n) => Math.round(((n - size / 2) * 48) / size)
     const pixels = Array.from({ length: size }, (_, y) =>
-      Array.from({ length: size }, (_, x) => rows[map(y) + 19]?.[center + map(x)] ?? null)
+      Array.from({ length: size }, (_, x) => rows[map(y) + 22]?.[center + map(x)] ?? null)
     )
     return { w: size, h: size, rows: pixels }
   }
