@@ -74,10 +74,10 @@ async function course(engine, phone, jumps) {
     // A returning player already knows the controls.
     assert.equal(await el('.rk-tip').isVisible(), false)
     const milestones = [
-      [5.51, 6, 6, true],
+      [5.38, 6, 6, true],
       [6.33, 8, 4, true],
-      [8.76, 15, 0, false],
-      [10.41, 21, 3, false],
+      [8.6, 15, 0, false],
+      [9.97, 21, 3, false],
     ]
     for (const t of jumps.slice(1)) {
       while (milestones.length && milestones[0][0] <= t) {
@@ -91,10 +91,10 @@ async function course(engine, phone, jumps) {
       assert.equal(await mode(), 'running', 'unexpected game over at ' + t)
       await jump()
     }
-    await advance(32.17)
+    await advance(31.6)
     assert.equal(milestones.length, 0)
-    assert.equal(await score(), 93)
-    assert.equal(await el('nav a[data-lit]').count(), 4)
+    assert.equal(await score(), 92)
+    assert.equal(await el('nav a[data-lit]').count(), 5)
     assert.ok(parseFloat(await el('.rk-speed').innerText()) > 2)
     await advance(36)
     assert.equal(await mode(), 'over')

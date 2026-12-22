@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Rooftops, BOOST_TIME, STEP, LIGHTS, BONUS_TIME } from '../src/run.mjs'
-import { Course, JUMP, DOUBLE, SPRING } from '../src/course.mjs'
+import { Course, JUMP, DOUBLE, SPRING, strainAt } from '../src/course.mjs'
 import { stride } from '../src/cheese.mjs'
 import { drive } from './driver.mjs'
 import { Cadence } from '../src/cadence.mjs'
@@ -227,7 +227,7 @@ test('the gallop keeps planted toes on a single world pixel', () => {
 })
 
 test('216 runs across 36 courses tolerate different takeoff timing', () => {
-  for (const lead of [14, 17, 22, 27, 31, 36]) {
+  for (const lead of [6, 10, 14, 18, 22, 27]) {
     for (let i = 0; i < 36; i++) {
       const seed = 7477659 * i + 452
       const { game, stats, types, peak } = play(seed, 180, { lead, upper: i % 2 === 0 })
@@ -236,12 +236,22 @@ test('216 runs across 36 courses tolerate different takeoff timing', () => {
         'running',
         'seed ' + seed + ' lead ' + lead + ' section ' + game.current.section
       )
-      assert.equal(types.size, 12) // introductory roofs plus the 11 phrases
+      assert.equal(types.size, 15) // introductory roofs plus the 14 phrases
       assert.ok(game.pace > 2.14)
       assert.ok(game.current.index > 150)
       assert.ok(peak <= 14)
       assert.equal(game.score, stats.collect + 2 * stats.pair + 3 * stats.fish)
       assert.ok(stats.spring && stats.double && stats.treat)
     }
+  }
+})
+
+test('a run opens gently, then stops forgiving a jump taken far too early', () => {
+  assert.equal(strainAt(900), 0)
+  assert.equal(strainAt(6500), 1)
+  for (let i = 0; i < 36; i++) {
+    const { game } = play(7477659 * i + 452, 180, { lead: 36 })
+    assert.equal(game.cause, 'gap')
+    assert.ok(game.time > 5, 'seed ' + i + ' ended at ' + game.time)
   }
 })

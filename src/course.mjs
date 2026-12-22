@@ -5,7 +5,14 @@ export const GRAVITY = 555
 export const JUMP = 246,
   DOUBLE = 218,
   SPRING = 324
-export const speedAt = (x) => 1 + 1.15 * (1 - Math.exp(-x / 3250))
+// The top speed is set by how much road a phone can show, so the late game
+// gets harder through the course itself rather than by going any faster.
+export const speedAt = (x) => 1 + 1.15 * (1 - Math.exp(-x / 2300))
+// 0 for the first few roofs, 1 from about half a minute into a run.
+export const strainAt = (x) => {
+  const k = Math.min(1, Math.max(0, (x - 900) / 5600))
+  return k * k * (3 - 2 * k)
+}
 // Preserve the 95px opening arc and the timing of each paw against the
 // ground as the course scrolls faster. Generation and physics share this rate.
 const arcSpeed = (95 * GRAVITY) / (2 * JUMP)
@@ -19,6 +26,14 @@ const lead = 22
 const places = ['steps', 'descent', 'market', 'signs']
 const tricks = ['crossing', 'express', 'spring', 'fork']
 const fullDeck = places.concat(tricks, 'lifts', 'zigzag', 'local')
+// Back-to-back barriers, narrow stepping stones and consecutive long leaps.
+const rush = ['gauntlet', 'stones', 'leaps']
+const deckAt = (strain) =>
+  strain < 0.2
+    ? fullDeck
+    : strain < 0.85
+      ? fullDeck.concat(rush)
+      : rush.concat(rush, tricks, 'lifts', 'zigzag', 'signs', 'local', 'steps')
 const tile = (kind, width, elevation, options) => ({ kind, width, elevation, ...options })
 
 // Each phrase ends on an ordinary landing. Shuffle without replacement so
@@ -41,7 +56,7 @@ export class Course {
   }
   refill() {
     const count = this.history.length
-    const choices = count === 0 ? places : count === 1 ? tricks : fullDeck
+    const choices = count === 0 ? places : count === 1 ? tricks : deckAt(strainAt(this.start))
     if (!this.deck.length && count > 1) this.deck = choices.slice()
     const bag = count < 2 ? choices : this.deck
     const options = bag.filter((name) => (count ? !this.history.includes(name) : name !== this.opener))
@@ -111,6 +126,23 @@ export class Course {
         add('train', 158, 7, { food: snack() })
         add('roof', size(), 13)
         break
+      case 'gauntlet':
+        add('train', this.pick([274, 292]), level(), { barrier: true })
+        add('market', this.pick([274, 296]), 12, { barrier: true, food: 'fish' })
+        add('roof', size(), 4)
+        break
+      case 'stones':
+        add('sign', this.pick([68, 76]), 14)
+        add('sign', this.pick([66, 72]), 34, { food: 'treat' })
+        add('sign', this.pick([66, 72]), 8)
+        add('sign', this.pick([68, 76]), 30)
+        add('market', size(), 6)
+        break
+      case 'leaps':
+        add('roof', 132, 6, { wide: true })
+        add('sign', 104, 22, { wide: true })
+        add('train', 168, 4, { food: 'fish' })
+        break
     }
   }
   next() {
@@ -131,7 +163,7 @@ export class Course {
     const distance = jumpTime * horizontal
     // Keep room before the next takeoff. The tighter ledges get a little
     // extra breathing room as the speed rises.
-    const margin =
+    const slack =
       current.kind === 'lift' || next.kind === 'lift'
         ? 30
         : current.wide || current.pad
@@ -139,6 +171,8 @@ export class Course {
           : next.width < 109
             ? this.pick([18, 22, 26])
             : this.pick([20, 25, 31, 36])
+    // Late in a run the gaps stretch toward the end of the jump.
+    const margin = slack - Math.round(18 * strainAt(end))
     const minimumGap = 12 + Math.ceil(Math.sqrt(Math.max(0, (-2 * rise) / GRAVITY)) * horizontal)
     const gap = !index ? 46 : Math.max(34, minimumGap, Math.round(distance - lead - margin))
     this.start = end + gap
