@@ -17,6 +17,9 @@ const types = {
   'robots.txt': /^text\/plain\b/i,
   'favicon.ico': /^image\/(?:vnd\.microsoft\.icon|x-icon)\b/i,
   'favicon.svg': /^image\/svg\+xml\b/i,
+  webp: /^image\/webp\b/i,
+  woff2: /^(?:font|application)\/(?:x-)?(?:font-)?woff2\b/i,
+  mp3: /^audio\/mpeg\b/i,
   'site.webmanifest': /^application\/manifest\+json\b/i,
 }
 
@@ -25,7 +28,7 @@ async function verify(name, expected) {
   const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(25000) })
   assert.equal(response.status, 200, name + ' responded with HTTP ' + response.status)
   const file = url.pathname.slice(1) || 'index.html'
-  assert.match(response.headers.get('content-type') || '', types[file] || /^image\/png\b/i, name)
+  assert.match(response.headers.get('content-type') || '', types[file] || types[file.split('.').pop()] || /^image\/png\b/i, name)
   const cache = response.headers.get('cache-control') || ''
   if (name === 'index.html') {
     assert.match(cache, /\bmax-age=0\b/)

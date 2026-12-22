@@ -20,8 +20,8 @@ async function inspect(engine) {
     const mode = () => el('main').getAttribute('data-mode')
     await page.clock.runFor(160)
     await el('.rk-cheese').waitFor({ state: 'visible' })
-    assert.equal(await el('.rk-name').evaluate((img) => img.complete && img.naturalWidth === 168), true)
-    assert.ok(await el('.rk-sky').evaluate((canvas) => canvas.width === 544 && canvas.height > 600))
+    assert.equal(await el('.rk-name').evaluate((e) => e.getBoundingClientRect().width > 300 && document.fonts.check('20px Letters')), true)
+    assert.ok(await el('.rk-sky').evaluate((canvas) => canvas.width === 390 && canvas.height > 600))
     assert.equal(await el('.rk-pause').getAttribute('aria-pressed'), 'true')
     await page.keyboard.press('Space')
     await page.clock.runFor(505)
@@ -163,23 +163,19 @@ async function inputs(engine) {
     assert.equal(await tip.isVisible(), false)
     await guest.context().close()
 
-    // Fractional zoom is blended from a whole-number enlargement, so every
-    // art pixel is equally wide. A whole zoom needs no second copy.
-    for (const [width, deviceScaleFactor, enlarge, rendering] of [
-      [390, 3, 2, 'auto'],
-      [272, 2, 1, 'pixelated'],
+    // One drawn pixel per device pixel, up to the limit that keeps phones cool.
+    for (const [width, height, deviceScaleFactor, expected] of [
+      [390, 844, 2, 780],
+      [390, 844, 3, 975],
+      [272, 844, 2, 544],
     ]) {
-      const phone = await b.newPage({ viewport: { width, height: 844 }, deviceScaleFactor })
+      const phone = await b.newPage({ viewport: { width, height }, deviceScaleFactor })
       await phone.goto(url)
       await phone.locator('.rk-cheese').waitFor({ state: 'visible' })
-      const [w, style] = await phone
-        .locator('.rk-sky')
-        .evaluate((canvas) => [canvas.width, getComputedStyle(canvas).imageRendering])
-      assert.equal(w, 544 * enlarge)
-      assert.ok(style === rendering || (rendering === 'pixelated' && style.endsWith('crisp-edges')), style)
+      assert.equal(await phone.locator('.rk-sky').evaluate((canvas) => canvas.width), expected)
       await phone.close()
     }
-    console.log(engine.name(), 'newcomer tip, even art pixels, second finger, links, held Enter and pause after a loss passed')
+    console.log(engine.name(), 'newcomer tip, sharp canvas, second finger, links, held Enter and pause after a loss passed')
   } finally {
     await b.close()
   }

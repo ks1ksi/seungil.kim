@@ -18,9 +18,20 @@ const icons = [
   'assets/cheese-512.png',
   'assets/cheese-maskable.png',
 ]
+// Loaded by the page itself, after the links are on screen.
+const art = {
+  plaid: 'cheese-plaid.webp',
+  flower: 'cheese-flower.webp',
+  props: 'props.webp',
+  'cut-plaid': 'cut-plaid.webp',
+  'cut-flower': 'cut-flower.webp',
+  letters: 'letters-ko.woff2',
+  song: 'rooftop-rush.mp3',
+}
 
 function artwork() {
-  const entries = new Map(icons.map((name) => [name, readFileSync('static/' + name)]))
+  const loaded = Object.values(art).map((name) => 'assets/' + name)
+  const entries = new Map([...icons, ...loaded].map((name) => [name, readFileSync('static/' + name)]))
   entries.set('apple-touch-icon.png', entries.get('assets/cheese-touch.png'))
   const manifest = readFileSync('static/site.webmanifest', 'utf8')
   const hash = createHash('sha256').update(manifest)
@@ -30,7 +41,17 @@ function artwork() {
   return { entries, revision }
 }
 
-export function render({ standalone = false, client } = {}, art = artwork()) {
+// One file has no server to ask, so it carries the pictures but not the song.
+function sources(standalone, brand) {
+  const list = Object.entries(art).filter(([key]) => !standalone || key !== 'song')
+  const url = (name) =>
+    standalone
+      ? 'data:' + (name.endsWith('woff2') ? 'font/woff2' : 'image/webp') + ';base64,' + brand.entries.get('assets/' + name).toString('base64')
+      : '/assets/' + name + '?v=' + brand.revision
+  return JSON.stringify(Object.fromEntries(list.map(([key, name]) => [key, url(name)])))
+}
+
+export function render({ standalone = false, client } = {}, brand = artwork()) {
   const js =
     client ??
     buildSync({
@@ -42,6 +63,7 @@ export function render({ standalone = false, client } = {}, art = artwork()) {
       minify: true,
       target: 'es2020',
       legalComments: 'none',
+      loader: { '.webp': 'dataurl' },
     }).outputFiles[0].text
   const css = transformSync(source('style.css'), {
     loader: 'css',
@@ -50,15 +72,16 @@ export function render({ standalone = false, client } = {}, art = artwork()) {
     legalComments: 'none',
     target: ['safari14', 'firefox90', 'chrome90'],
   }).code
-  const wordmark = readFileSync('src/wordmark.png').toString('base64')
-  const home = art.entries.get('favicon-32x32.png').toString('base64')
+  const inline = (name) => readFileSync('src/toon/' + name).toString('base64')
+  const home = brand.entries.get('favicon-32x32.png').toString('base64')
   const html =
     source('page.html')
       .replace('<!-- STYLES -->', () => '<style>' + css.trim() + '</style>')
       .replace('<!-- GAME -->', () => source('body.html').replace(/>\s+</g, '><'))
-      .replace('WORDMARK_DATA', () => wordmark)
-      .replace('HOME_DATA', () => home)
-      .replaceAll('BRAND_REV', art.revision)
+      .replace('FONT_DATA', () => inline('letters.woff2'))
+      .replace('FACE_DATA', () => inline('cheese-face.webp'))
+      .replace('ART_DATA', () => sources(standalone, brand))
+      .replaceAll('BRAND_REV', brand.revision)
       .replace('<!-- CODE -->', () => '<script>' + js.trim() + '</script>') + '\n'
   if (standalone)
     return html
@@ -71,8 +94,8 @@ export function render({ standalone = false, client } = {}, art = artwork()) {
 }
 
 export function files() {
-  const art = artwork()
-  const result = new Map([['index.html', Buffer.from(render({}, art))], ...art.entries])
+  const brand = artwork()
+  const result = new Map([['index.html', Buffer.from(render({}, brand))], ...brand.entries])
   for (const file of ['robots.txt', 'sitemap.xml', '_headers', '_redirects'])
     result.set(file, readFileSync('static/' + file))
   return result

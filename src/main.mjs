@@ -1,10 +1,8 @@
-import { Flights } from './flights.mjs'
+import { Flights } from './toon/flights.mjs'
 import { Rooftops, STEP } from './run.mjs'
 import { Cadence } from './cadence.mjs'
-import { Scene } from './scene.mjs'
-import { drawScarfButton } from './cheese.mjs'
-import { starIcon } from './sprites.mjs'
-import { label } from './lettering.mjs'
+import { Scene } from './toon/scene.mjs'
+import { scarfIcon, starIcon } from './toon/ink.mjs'
 import { createSound } from './sound.mjs'
 
 export function mount({ record, outfit, novice = false, onBest, onOutfit, onLearned = () => {} }) {
@@ -25,7 +23,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     $('.rk-finish p').lang = 'ko'
     $('#rk-manual').lang = 'ko'
     $('#rk-manual').textContent =
-      '화면을 누르거나 스페이스로 점프하고 공중에서 한 번 더 뛰어보세요. 별 여섯 개를 모으면 아래 불빛이 다 꺼질 때까지 별 점수가 두 배가 돼요. 떨어지거나 부딪히면 게임이 끝나요. 화면을 누르거나 R로 재시작, C로 목도리 교체, P로 일시정지, Esc로 처음으로 돌아갈 수 있어요.'
+      '화면을 누르거나 스페이스로 점프하고 공중에서 한 번 더 뛰어보세요. 별 여섯 개를 모으면 필살기가 나가고 아래 불빛이 다 꺼질 때까지 별 점수가 두 배가 돼요. 끝에서 아슬아슬하게 뛰면 PERFECT로 1점을 더 얻어요. 생선 도둑 비둘기가 나타나면 별을 모아 물리치세요. 떨어지거나 부딪히면 게임이 끝나요. 화면을 누르거나 R로 재시작, C로 목도리 교체, P로 일시정지, Esc로 처음으로 돌아갈 수 있어요.'
   }
   const words = (kr, en) => (ko ? kr : en)
   const notice = $('[role=status]')
@@ -34,8 +32,9 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   const menu = $('.rk-menu')
   const finish = $('.rk-finish')
   const tip = $('.rk-tip')
-  const scene = new Scene($('.rk-sky'))
-  const sound = createSound()
+  const art = JSON.parse(root.dataset.art || '{}')
+  const scene = new Scene($('.rk-sky'), art, ko)
+  const sound = createSound(art.song)
   const reduced = window.matchMedia('(prefers-reduced-motion:reduce)')
   const run = new Rooftops(event)
   let motion = !reduced.matches
@@ -80,12 +79,12 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   }
   setBest(record)
   function setOutfit(value) {
-    scene.flower = value === 'flower'
+    scene.setFlower(value === 'flower')
     const next = scene.flower ? '빨간 체크' : '노란 꽃무늬'
     root.dataset.scarf = scene.flower ? 'flower' : 'plaid'
     scarf.setAttribute('aria-pressed', String(scene.flower))
     scarf.setAttribute('aria-label', next + ' 목도리로 바꾸기')
-    drawScarfButton(scarf.querySelector('canvas').getContext('2d'), scene.flower)
+    scarfIcon(scarf.querySelector('canvas').getContext('2d'), scene.flower)
     draw()
   }
   function changeOutfit() {
@@ -106,7 +105,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     }, 1550)
   }
   setOutfit(outfit)
-  starIcon($('.rk-score canvas').getContext('2d'), 11, 11)
+  starIcon($('.rk-score canvas').getContext('2d'))
 
   let local
   const showTime = window.matchMedia('(min-width: 790px) and (min-height: 501px)')
@@ -150,13 +149,14 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     lastHeight = bounds.height
     lastPageHeight = heightOfPage
     scene.resize(bounds.width, bounds.height, density)
+    scene.top = ((home.getBoundingClientRect().bottom - bounds.top) * scene.w) / bounds.width
     flights.resize(scene, bounds)
     const ratio = bounds.height / scene.h
-    // Leave room for the 35-pixel sitting pose, the name and its pointer.
-    const height = Math.round(37 * ratio + 31)
+    // Leave room for the sitting pose, the name and its pointer.
+    const height = Math.round(43 * ratio + 27)
     cheese.style.left = (scene.anchor / scene.w) * 100 + '%'
     cheese.style.top = Math.round(scene.ground * ratio - height) + 'px'
-    cheese.style.width = Math.round(Math.max(62, 52 * ratio)) + 'px'
+    cheese.style.width = Math.round(Math.max(62, 46 * ratio)) + 'px'
     cheese.style.height = height + 'px'
     cheese.style.visibility = 'visible'
     draw()
@@ -186,9 +186,9 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     score.textContent = run.score
     speed.textContent = run.pace.toFixed(2) + '×'
     action.setAttribute('aria-label', title ? 'Play' : over ? 'Retry' : run.paused ? 'Resume' : 'Jump')
-    label($('.rk-face canvas'), title ? 'PLAY' : over ? 'RETRY' : 'RESUME', '#251839')
+    $('.rk-face b').textContent = title ? 'PLAY' : over ? 'RETRY' : 'RESUME'
     if (run.paused || over) {
-      label(finish.querySelector('canvas'), over ? 'GAME OVER' : 'PAUSE', '#ffefbf')
+      finish.querySelector('b').textContent = over ? 'GAME OVER' : 'PAUSE'
       // The first score of all is not a record worth announcing.
       const beaten = over && target > 0 && run.score > target && run.score === best
       const result = finish.querySelector('p')
@@ -196,6 +196,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
       result.textContent = beaten
         ? words('신기록! ★ ', 'NEW BEST! ★ ') + best
         : '★ ' + run.score + '  ·  ' + words('최고 점수 ', 'BEST ') + best
+      if (over && run.topCombo >= 5) result.textContent += '  ·  ' + run.topCombo + ' COMBO'
     }
     applyPause()
   }
@@ -228,9 +229,15 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
         course.setAttribute('data-double', '')
         notice.textContent = words('별 점수 두 배!', 'Double star points!')
         sound.effect('lap')
+        if (motion) scene.fx('special', run, null, clock)
       }
-    } else if (name === 'pair' || name === 'fish') {
+    } else if (name === 'pair' || name === 'fish' || name === 'perfect') {
       award()
+    } else if (name === 'boss') {
+      notice.textContent = words('생선 도둑 비둘기가 나타났어요. 별을 모아 물리치세요!', 'The fish thief is here. Collect stars to beat it!')
+    } else if (name === 'rescue') {
+      award()
+      notice.textContent = words('생선을 되찾았어요!', 'Fish rescued!')
     } else if (name === 'fall') {
       lostAt = performance.now()
       saveBest()
@@ -245,7 +252,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     saveBest()
     run.reset()
     flights.clear()
-    scene.bursts.length = 0
+    scene.clear()
     scene.petAt = scene.snackAt = -99
     frameClock.reset()
     panels()
@@ -293,6 +300,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   }
   function draw() {
     scene.paint(run, clock, !motion)
+    course.toggleAttribute('data-cut', scene.busy(clock))
     flights.paint(clock)
     if (active()) {
       const pace = run.pace.toFixed(2) + '×'
@@ -306,7 +314,10 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     if (!frameClock.update(now, active())) return wake()
     clock += frameClock.elapsed
     for (let i = 0; i < frameClock.steps && active(); i++) run.step(STEP)
-    draw()
+    if (active() && scene.measure?.(frameClock.elapsed)) {
+      lastWidth = 0
+      resize()
+    } else draw()
     wake()
   }
   function wake() {
@@ -400,5 +411,22 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   })
   panels()
   if (!window.ResizeObserver) resize()
+  // Paint the links and the title before asking for any artwork.
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      scene.load()
+      const settle = () => {
+        if (!scene.w) return setTimeout(settle, 60)
+        scene.prepare()
+        draw()
+      }
+      const refresh = (tries) => {
+        if (scene.ready) return draw()
+        if (tries) setTimeout(refresh, 80, tries - 1)
+      }
+      refresh(150)
+      setTimeout(settle, 250)
+    }, 0)
+  )
   return { setBest, setOutfit }
 }

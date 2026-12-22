@@ -1,5 +1,9 @@
+@font-face {
+  font-family: Letters;
+  src: url(data:font/woff2;base64,FONT_DATA) format('woff2');
+}
 #skyline-cat {
-  --ink: #12102e;
+  --ink: #1d1036;
   --cream: #fff9e0;
   --gold: #ffda72;
   --gutter: clamp(15px, 3.9vw, 68px);
@@ -32,13 +36,10 @@
 #skyline-cat canvas,
 #skyline-cat img {
   display: block;
-  image-rendering: crisp-edges;
-  image-rendering: pixelated;
 }
 #skyline-cat svg {
   display: block;
   fill: currentColor;
-  shape-rendering: crispEdges;
 }
 #skyline-cat button,
 #skyline-cat a {
@@ -100,7 +101,8 @@
   justify-content: space-between;
   z-index: 3;
   pointer-events: none;
-  text-shadow: 0 2px 0 #14102d;
+  --edge: 1.5px 0 #1d1036, -1.5px 0 #1d1036, 0 1.5px #1d1036, 0 -1.5px #1d1036, 1px 1px #1d1036, -1px 1px #1d1036, 1px -1px #1d1036, -1px -1px #1d1036, 0 3px #1d1036;
+  text-shadow: var(--edge);
 }
 #skyline-cat .rk-hud button {
   display: inline-flex;
@@ -120,7 +122,7 @@
   text-shadow: inherit;
 }
 #skyline-cat .rk-home img {
-  width: clamp(32px, 3.65vw, 48px);
+  width: clamp(38px, 3.9vw, 54px);
   height: auto;
 }
 #skyline-cat .rk-meta {
@@ -129,13 +131,24 @@
   margin-right: -10px;
 }
 #skyline-cat .rk-meta svg {
-  width: 22px;
-  height: 22px;
-  filter: drop-shadow(0 2px #131335);
+  width: 24px;
+  height: 24px;
+  overflow: visible;
+  stroke: #1d1036;
+  stroke-width: 5;
+  stroke-linejoin: round;
+  paint-order: stroke;
 }
 #skyline-cat .rk-meta .rk-sound svg {
-  width: 25px;
-  height: 25px;
+  width: 26px;
+  height: 26px;
+}
+#skyline-cat .rk-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 1px #1d1036) drop-shadow(0 0 1px #1d1036);
 }
 #skyline-cat .rk-pause[aria-disabled='true'] {
   opacity: 0.4;
@@ -175,6 +188,16 @@
 #skyline-cat .rk-name {
   width: 100%;
   height: auto;
+  overflow: visible;
+  font: 56px Letters, system-ui, sans-serif;
+}
+#skyline-cat .rk-rim {
+  stroke: #fff;
+  stroke-width: 15;
+}
+#skyline-cat .rk-ink {
+  stroke: #1d1036;
+  stroke-width: 9;
 }
 #skyline-cat .rk-job {
   align-items: center;
@@ -188,39 +211,32 @@
     Menlo,
     monospace;
   text-shadow:
-    1px 1px #422964,
-    0 2px 0 #251541,
-    0 0 6px #33194e;
+    1.5px 0 #1d1036,
+    -1.5px 0 #1d1036,
+    0 1.5px #1d1036,
+    0 -1.5px #1d1036,
+    1px 1px #1d1036,
+    -1px -1px #1d1036,
+    0 0 7px #33194e;
   margin-top: clamp(3px, 0.4vw, 9px);
 }
 #skyline-cat .rk-job::before,
 #skyline-cat .rk-job::after {
   content: '';
-  width: 0.72em;
-  height: 0.72em;
-  background: #ffdb78;
-  box-shadow: 0 0 12px #ffe55f99;
+  width: 0.95em;
+  height: 0.95em;
+  background: #ffdb3b;
   clip-path: polygon(
-    40% 0,
-    60% 0,
-    60% 21%,
-    76% 21%,
-    76% 39%,
-    100% 39%,
-    100% 61%,
-    76% 61%,
-    76% 79%,
-    60% 79%,
-    60% 100%,
-    40% 100%,
-    40% 79%,
-    24% 79%,
-    24% 61%,
-    0 61%,
-    0 39%,
-    24% 39%,
-    24% 21%,
-    40% 21%
+    50% 0,
+    63% 34%,
+    100% 36%,
+    71% 59%,
+    82% 96%,
+    50% 75%,
+    18% 96%,
+    29% 59%,
+    0 36%,
+    37% 34%
   );
 }
 #skyline-cat .rk-invitation {
@@ -229,30 +245,12 @@
   width: clamp(112px, 13.2vw, 172px);
   margin-top: clamp(20px, 2.5vw, 34px);
   height: clamp(40px, 4.3vw, 54px);
-  background: var(--ink);
-  clip-path: polygon(
-    6% 0,
-    94% 0,
-    94% 6%,
-    98% 6%,
-    98% 15%,
-    100% 15%,
-    100% 85%,
-    98% 85%,
-    98% 94%,
-    94% 94%,
-    94% 100%,
-    6% 100%,
-    6% 94%,
-    2% 94%,
-    2% 85%,
-    0 85%,
-    0 15%,
-    2% 15%,
-    2% 6%,
-    6% 6%
-  );
-  padding: var(--btn) var(--btn) calc(2 * var(--btn));
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 0 4px var(--ink);
+  transform: skewX(-9deg);
+  padding: var(--btn);
 }
 #skyline-cat .rk-face {
   width: 100%;
@@ -260,18 +258,18 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 9%;
-  background: linear-gradient(#fff4ab 0 10%, #ffda6d 10% 54%, #ffca57 54% 86%, #df743c 86%);
-  clip-path: inherit;
+  gap: 8%;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: linear-gradient(#fff3a0 0 12%, #ffd93b 12% 58%, #ffb52e 58%);
   color: var(--ink);
-  padding-bottom: 3%;
+  font: clamp(17px, 1.95vw, 26px) / 1 Letters, system-ui, sans-serif;
+}
+#skyline-cat .rk-face b {
+  font-weight: inherit;
 }
 #skyline-cat .rk-face svg {
-  width: 8.2%;
-  height: auto;
-}
-#skyline-cat .rk-face canvas {
-  width: 44%;
+  width: 0.72em;
   height: auto;
 }
 #skyline-cat .rk-action {
@@ -286,7 +284,8 @@
   outline-width: 1px;
 }
 #skyline-cat .rk-stage:has(.rk-action:active) .rk-invitation {
-  transform: translateY(3px);
+  transform: translateY(3px) skewX(-9deg);
+  box-shadow: 0 1px var(--ink);
 }
 #skyline-cat .rk-flights {
   position: absolute;
@@ -302,10 +301,12 @@
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: clamp(8px, 0.95vw, 18px);
   position: relative;
-  border-top: 3px solid #0b0a23;
+  border-top: 3px solid var(--ink);
   padding: 15px clamp(14px, 2.3vw, 55px) 18px;
-  background: linear-gradient(180deg, #211d43, #100e29);
-  box-shadow: inset 0 2px #463e6e;
+  background:
+    radial-gradient(#ff4f9a30 1.6px, #0000 2px) 0 0 / 11px 11px,
+    linear-gradient(#2a155c, #150b36);
+  box-shadow: inset 0 3px #ff4f9a;
 }
 #skyline-cat .rk-links a {
   display: flex;
@@ -322,9 +323,8 @@
     0 3px #0a091f,
     inset 0 2px #524a84,
     inset 0 -4px #201c47;
-  border: 2px solid #544e86;
-  border-bottom-color: #41386b;
-  border-radius: 9px;
+  border: 2px solid #7a6bc0;
+  border-radius: 12px;
   font:
     700 clamp(15px, 1.51vw, 22px) / 1.1 system-ui,
     sans-serif;
@@ -339,8 +339,9 @@
   width: clamp(29px, 3.15vw, 42px);
   height: auto;
   flex: none;
-  filter: drop-shadow(0 3px 0 #151431);
-  transition: transform 150ms steps(3);
+  overflow: visible;
+  filter: drop-shadow(1.2px 0 #fff) drop-shadow(-1.2px 0 #fff) drop-shadow(0 1.2px #fff) drop-shadow(0 -1.2px #fff);
+  transition: transform 150ms;
 }
 #skyline-cat .rk-slot {
   position: absolute;
@@ -409,7 +410,6 @@
 #skyline-cat .rk-links a[data-lit] {
   color: #ffedb1;
   border-color: #bd8856;
-  border-bottom-color: #8f603e;
   background: linear-gradient(#483558, #2a2144);
   box-shadow:
     0 3px #0a091f,
@@ -451,8 +451,8 @@
   left: 50%;
   transform: translateX(-50%);
   pointer-events: none;
-  text-shadow: 0 2px 0 #171130;
-  color: #fff6dc;
+  text-shadow: 1.5px 0 #1d1036, -1.5px 0 #1d1036, 0 1.5px #1d1036, 0 -1.5px #1d1036, 0 3px #1d1036;
+  color: #fff;
   white-space: nowrap;
   display: flex;
   align-items: center;
@@ -462,11 +462,20 @@
   height: 44px;
   top: clamp(8px, 1.4vw, 28px);
 }
+#skyline-cat .rk-course[data-cut],
+#skyline-cat .rk-course[data-cut] ~ .rk-tip {
+  opacity: 0;
+}
 #skyline-cat .rk-score {
   display: flex;
   align-items: center;
   gap: 6px;
   color: #ffe795;
+}
+#skyline-cat .rk-score b,
+#skyline-cat .rk-speed {
+  font-family: Letters, system-ui, sans-serif;
+  font-weight: 400;
 }
 #skyline-cat .rk-score canvas {
   width: 1.65em;
@@ -476,7 +485,6 @@
   font-size: 0.74em;
   min-width: 4em;
   text-align: left;
-  font-weight: 500;
 }
 #skyline-cat .rk-course[data-double] .rk-score::after {
   content: '×2';
@@ -495,20 +503,32 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(#17143721, #150d3d8c 42%, #19113312 74%);
+  background: linear-gradient(#1d103633, #1d1036a6 42%, #1d103612 74%);
 }
-#skyline-cat .rk-finish canvas {
+#skyline-cat .rk-shout {
   display: block;
-  margin: auto;
-  width: auto;
-  height: clamp(27px, 4vw, 56px);
-  filter: drop-shadow(0 0.1em #dc6364) drop-shadow(0 0.21em #261444);
+  font: clamp(32px, 5vw, 66px) / 1 Letters, system-ui, sans-serif;
+  color: #ffd93b;
+  transform: skewX(-9deg);
+  text-shadow:
+    0.05em 0 var(--ink),
+    -0.05em 0 var(--ink),
+    0 0.05em var(--ink),
+    0 -0.05em var(--ink),
+    0.04em 0.04em var(--ink),
+    -0.04em 0.04em var(--ink),
+    0.04em -0.04em var(--ink),
+    -0.04em -0.04em var(--ink),
+    0 0.12em #ff3f6a,
+    0.05em 0.14em var(--ink),
+    -0.05em 0.14em var(--ink),
+    0 0.18em var(--ink);
 }
 #skyline-cat .rk-finish p {
   margin-top: clamp(16px, 1.7vw, 25px);
   font-size: clamp(14px, 1.9vw, 21px);
   color: #fffae0;
-  text-shadow: 0 2px 0 #2a194e;
+  text-shadow: 1px 1px #1d1036, -1px 1px #1d1036, 1px -1px #1d1036, -1px -1px #1d1036, 0 2px #1d1036;
   font-weight: bold;
 }
 #skyline-cat .rk-tip {
@@ -519,8 +539,8 @@
   transform: translateX(-50%);
   padding: 9px 15px 10px;
   border-radius: 6px;
-  background: #16132ee0;
-  box-shadow: 0 2px 0 #7b5880;
+  background: #1d1036ee;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1d1036;
   color: #ffe795;
   font:
     700 clamp(14px, 1.5vw, 19px) / 1.3 system-ui,
@@ -531,9 +551,6 @@
 }
 #skyline-cat .rk-finish [data-record] {
   color: #ffdf73;
-}
-#skyline-cat .rk-stage:has(.rk-finish:not([hidden])) .rk-face canvas {
-  width: 53%;
 }
 @media (hover: hover) {
   #skyline-cat .rk-links a:hover {
@@ -645,8 +662,8 @@
   #skyline-cat:not([data-mode='ready']) .rk-home span {
     display: none;
   }
-  #skyline-cat .rk-finish canvas {
-    height: clamp(23px, 7.6vw, 35px);
+  #skyline-cat .rk-shout {
+    font-size: clamp(28px, 10.5vw, 46px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -679,8 +696,8 @@
 }
 #skyline-cat .rk-cheese span {
   position: relative;
-  background: #16132e;
-  box-shadow: 0 1px 0 #7b5880;
+  background: #1d1036;
+  box-shadow: 0 0 0 1.5px #ffd93b;
   font:
     750 clamp(12px, 1.3vw, 15px) / 1.26 system-ui,
     sans-serif;
@@ -699,20 +716,7 @@
   bottom: -4px;
   width: 8px;
   height: 5px;
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    100% 40%,
-    75% 40%,
-    75% 80%,
-    60% 80%,
-    60% 100%,
-    40% 100%,
-    40% 80%,
-    25% 80%,
-    25% 40%,
-    0 40%
-  );
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
 #skyline-cat .rk-scarf canvas {
@@ -744,7 +748,7 @@
     gap: 6px;
   }
   #skyline-cat .rk-home img {
-    width: 30px;
+    width: 35px;
   }
   #skyline-cat .rk-home span {
     font-size: 15px;
@@ -853,6 +857,11 @@ body {
   }
 }
 @media (max-width: 540px) and (max-height: 500px) and (orientation: landscape) {
+  #skyline-cat .rk-job {
+    letter-spacing: 0;
+    gap: 0.3em;
+    font-size: 12px;
+  }
   #skyline-cat .rk-links {
     padding: 4px 6px max(6px, env(safe-area-inset-bottom, 0px));
     gap: 4px;
@@ -896,8 +905,8 @@ body {
   #skyline-cat .rk-finish {
     margin-top: 4px;
   }
-  #skyline-cat .rk-finish canvas {
-    height: 22px;
+  #skyline-cat .rk-shout {
+    font-size: 26px;
   }
   #skyline-cat .rk-finish p {
     margin-top: 9px;

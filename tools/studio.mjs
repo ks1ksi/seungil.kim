@@ -20,6 +20,7 @@ export async function bundle(contents) {
           builder.onResolve({ filter: /^\.\/face\.mjs$/ }, (args) => {
             if (args.importer === resolve('src/cheese.mjs')) return { path: resolve('tools/cheese/rig.mjs') }
           })
+          builder.onResolve({ filter: /^\.\/toon\/scene\.mjs$/ }, () => ({ path: resolve('tools/cheese/stage.mjs') }))
         },
       },
     ],

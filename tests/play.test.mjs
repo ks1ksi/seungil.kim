@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Rooftops, BOOST_TIME, STEP, LIGHTS, BONUS_TIME } from '../src/run.mjs'
+import { Rooftops, BOOST_TIME, STEP, LIGHTS, BONUS_TIME, BOSS, PERFECT_TIME } from '../src/run.mjs'
 import { Course, JUMP, DOUBLE, SPRING, strainAt } from '../src/course.mjs'
 import { stride } from '../src/cheese.mjs'
 import { drive } from './driver.mjs'
@@ -240,7 +240,10 @@ test('216 runs across 36 courses tolerate different takeoff timing', () => {
       assert.ok(game.pace > 2.14)
       assert.ok(game.current.index > 150)
       assert.ok(peak <= 14)
-      assert.equal(game.score, stats.collect + 2 * stats.pair + 3 * stats.fish)
+      assert.equal(stats.perfect || 0, game.perfects)
+      // The thief brings more to every return visit.
+      const prizes = Array.from({ length: game.rescued }, (_, n) => BOSS.prize + 5 * n).reduce((a, b) => a + b, 0)
+      assert.equal(game.score, stats.collect + 2 * stats.pair + 3 * stats.fish + game.perfects + prizes)
       assert.ok(stats.spring && stats.double && stats.treat)
     }
   }
@@ -254,4 +257,69 @@ test('a run opens gently, then stops forgiving a jump taken far too early', () =
     assert.equal(game.cause, 'gap')
     assert.ok(game.time > 5, 'seed ' + i + ' ended at ' + game.time)
   }
+})
+
+test('a jump from the last moment of a roof is PERFECT', () => {
+  for (const [time, expected] of [
+    [PERFECT_TIME - 0.02, 1],
+    [PERFECT_TIME + 0.03, 0],
+  ]) {
+    const events = []
+    const g = new Rooftops((name) => events.push(name), 9)
+    g.jump()
+    while (!g.ground || g.current.end - g.x > time * g.speed) g.step(STEP)
+    const before = [g.score, g.combo]
+    g.jump()
+    assert.equal(g.perfects, expected)
+    assert.deepEqual([g.score, g.combo], [before[0] + expected, before[1] + expected])
+    assert.equal(events.includes('perfect'), !!expected)
+    // The second jump in the air is never judged.
+    g.step(STEP)
+    g.jump()
+    assert.equal(g.perfects, expected)
+  }
+})
+
+test('a missed star ends the combo', () => {
+  const { game } = play(41, 20, { lead: 14 })
+  assert.ok(game.topCombo >= game.combo)
+  const star = game.roofs.flatMap((r) => (r.upper ? [] : r.items)).find((i) => i.kind === 'star' && !i.taken && i.x > game.x)
+  star.y = -400
+  game.combo = 7
+  while (game.x < star.x + 31 && game.status === 'running') {
+    drive(game, { lead: 14 })
+    game.step(STEP)
+    if (!star.passed) game.combo = 7
+  }
+  assert.equal(star.passed, true)
+  assert.equal(game.combo, 0)
+})
+
+test('the fish thief arrives, can be beaten, and leaves by itself', () => {
+  let won = 0
+  for (let i = 0; i < 12; i++) {
+    const log = []
+    let game = null
+    game = new Rooftops((name) => /boss|rescue|escape/.test(name) && log.push([name, game.time, game.score]), i * 7919 + 3)
+    while (game.time < 90 && game.status !== 'over') {
+      drive(game, { lead: 14 })
+      game.step(STEP)
+      if (game.boss) assert.ok(game.boss.hp > 0 && game.boss.hp <= game.boss.max && game.boss.left > 0)
+    }
+    assert.equal(log[0][0], 'boss')
+    assert.ok(log[0][1] > 10 && log[0][1] < 18, 'first visit at ' + log[0][1])
+    // Visits never overlap.
+    for (const [n, [name]] of log.entries()) assert.equal(name === 'boss', n % 2 === 0)
+    won += log.filter(([name]) => name === 'rescue').length
+    assert.equal(game.rescued, log.filter(([name]) => name === 'rescue').length)
+  }
+  assert.ok(won >= 12, won + ' rescues')
+  const g = new Rooftops(() => {}, 1)
+  g.x = BOSS.first
+  g.chase(STEP)
+  const score = g.score
+  for (let t = 0; t < BOSS.time + 0.1; t += STEP) g.chase(STEP)
+  assert.equal(g.boss, null)
+  assert.equal(g.score, score)
+  assert.equal(g.nextBoss, BOSS.first + BOSS.retry)
 })

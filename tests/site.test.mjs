@@ -53,10 +53,20 @@ test('static profile, social card and public links stay in sync', () => {
     assert.ok(tag('og:' + key))
     assert.equal(tag('twitter:' + key), tag('og:' + key))
   }
-  assert.ok(html.includes('<h1><span>Seungil Kim</span>'))
-  const name = Buffer.from(html.match(/class="rk-name" src="data:image\/png;base64,([^"]+)"/)[1], 'base64')
-  assert.deepEqual([name.readUInt32BE(16), name.readUInt32BE(20)], [168, 34])
-  assert.doesNotMatch(html, /WORDMARK_DATA|BRAND_REV|HOME_DATA|\.getImageData\(/)
+  assert.ok(html.includes('<h1><span>Seungil Kim</span><svg class="rk-name"'))
+  const art = JSON.parse(html.match(/data-art='([^']+)'/)[1])
+  assert.deepEqual(Object.keys(art).sort(), ['cut-flower', 'cut-plaid', 'flower', 'letters', 'plaid', 'props', 'song'])
+  for (const url of Object.values(art)) {
+    assert.match(url, /^\/assets\/[\w-]+\.(?:webp|woff2|mp3)\?v=[0-9a-f]{12}$/)
+    assert.ok(output.has(url.slice(1).split('?')[0]), url)
+  }
+  // What one visitor downloads for the game, without turning the sound on.
+  const weight = ['plaid', 'props', 'cut-plaid', 'letters'].reduce(
+    (sum, key) => sum + output.get(art[key].slice(1).split('?')[0]).length,
+    0
+  )
+  assert.ok(weight < 560 * 1024, 'Check the artwork budget')
+  assert.doesNotMatch(html, /FONT_DATA|FACE_DATA|ART_DATA|BRAND_REV|\.getImageData\(/)
   assert.doesNotMatch(html, /noindex|nofollow/i)
   assert.ok(output.get('robots.txt').includes('Sitemap: ' + site + 'sitemap.xml'))
   assert.ok(output.get('sitemap.xml').includes('<loc>' + site + '</loc>'))

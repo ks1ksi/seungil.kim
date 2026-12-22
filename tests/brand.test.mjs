@@ -48,8 +48,8 @@ test('the browser, homescreen and sharing artwork are complete and versioned tog
     assert.equal(icon.sizes, png.readUInt32BE(16) + 'x' + png.readUInt32BE(20))
   }
   assert.ok(asset('apple-touch-icon.png').equals(asset('assets/cheese-touch.png')))
-  const home = html.match(/class="rk-home"[^>]*><img src="data:image\/png;base64,([^"]+)"/)[1]
-  assert.ok(Buffer.from(home, 'base64').equals(asset('favicon-32x32.png')))
+  const home = html.match(/class="rk-home"[^>]*><img src="data:image\/webp;base64,([^"]+)"/)[1]
+  assert.ok(Buffer.from(home, 'base64').equals(readFileSync('src/toon/cheese-face.webp')))
   for (const size of [16, 32]) {
     const png = asset('favicon-' + size + 'x' + size + '.png')
     assert.equal(png.readUInt32BE(16), size)

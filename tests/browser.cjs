@@ -31,6 +31,7 @@ async function course(engine, phone, jumps) {
     await page.goto(url)
     await page.clock.runFor(180)
     const el = (s) => page.locator(s)
+    await el('.rk-cheese').waitFor({ state: 'visible' })
     const mode = () => el('main').getAttribute('data-mode')
     const score = async () => Number(await el('.rk-score b').innerText())
     const touch = async (selector) => {
@@ -74,10 +75,10 @@ async function course(engine, phone, jumps) {
     // A returning player already knows the controls.
     assert.equal(await el('.rk-tip').isVisible(), false)
     const milestones = [
-      [5.38, 6, 6, true],
-      [6.33, 8, 4, true],
-      [8.6, 15, 0, false],
-      [9.97, 21, 3, false],
+      [5.38, 11, 6, true],
+      [6.33, 13, 4, true],
+      [8.6, 22, 0, false],
+      [9.97, 29, 3, false],
     ]
     for (const t of jumps.slice(1)) {
       while (milestones.length && milestones[0][0] <= t) {
@@ -93,7 +94,7 @@ async function course(engine, phone, jumps) {
     }
     await advance(31.6)
     assert.equal(milestones.length, 0)
-    assert.equal(await score(), 92)
+    assert.equal(await score(), 142)
     assert.equal(await el('nav a[data-lit]').count(), 5)
     assert.ok(parseFloat(await el('.rk-speed').innerText()) > 2)
     await advance(36)
@@ -103,7 +104,7 @@ async function course(engine, phone, jumps) {
     assert.equal(await mode(), 'over')
     assert.equal(await score(), final)
     assert.equal(await el('.rk-action').getAttribute('aria-label'), 'Retry')
-    assert.ok((await el('.rk-finish p').innerText()).endsWith(String(final)))
+    assert.match(await el('.rk-finish p').innerText(), new RegExp('\\b' + final + '\\b.*COMBO$'))
     assert.equal(await el('.rk-finish [data-record]').count(), 1)
     await jump()
     assert.equal(await mode(), 'running')
@@ -117,7 +118,7 @@ async function course(engine, phone, jumps) {
     await touch('.rk-action')
     await page.clock.runFor(3000)
     assert.equal(await mode(), 'over')
-    assert.ok((await el('.rk-finish p').innerText()).endsWith(String(final)))
+    assert.match(await el('.rk-finish p').innerText(), new RegExp('\\b' + final + '$'))
     await page.keyboard.press('Escape')
     assert.equal(await mode(), 'ready')
     assert.equal(await el('a[data-lit]').count(), 0)
@@ -135,7 +136,9 @@ async function course(engine, phone, jumps) {
     if (name === 'jump' || name === 'double') jumps.push(game.time)
   }, seed)
   while (game.time < 31.67 && game.status !== 'over') {
-    drive(game)
+    // Starting and resuming each wait up to two frames, so the page jumps up to
+    // 0.07 s earlier than this. Aim at the edge to stay inside PERFECT.
+    drive(game, { lead: 0 })
     game.step(STEP)
   }
   assert.equal(game.status, 'running')

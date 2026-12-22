@@ -5,6 +5,10 @@ export const STEP = 1 / 120
 export const BOOST_TIME = 4.5
 export const LIGHTS = 6
 export const BONUS_TIME = 3.6
+// Leaving a roof this close to its edge, in seconds, counts as PERFECT.
+export const PERFECT_TIME = 0.08
+// The fish thief. Every star, perfect jump and full row of lights hurts it.
+export const BOSS = { first: 2600, again: 5200, retry: 3200, time: 18, hp: 20, more: 8, row: 5, prize: 15 }
 
 export class Rooftops {
   constructor(emit = () => {}, seed) {
@@ -26,6 +30,9 @@ export class Rooftops {
     this.buffer = this.grace = this.jumps = this.landed = 0
     this.lights = this.bonus = 0
     this.magnet = this.treats = this.fish = 0
+    this.combo = this.topCombo = this.perfects = this.rescued = 0
+    this.boss = null
+    this.nextBoss = BOSS.first
     this.paused = false
   }
   extend() {
@@ -54,6 +61,9 @@ export class Rooftops {
     // A tap on the blue spring gets the same launch as an automatic bounce.
     const spring = first && this.current.pad && this.x >= this.current.end - 44
     const start = -(spring ? SPRING : first ? JUMP : DOUBLE)
+    // Just past the edge is still in time, as long as the first jump is allowed.
+    const left = !first || spring ? Infinity : this.ground ? this.ground.end - this.x : 0
+    const perfect = this.time > 0 && left <= PERFECT_TIME * this.speed
     this.takeoff =
       this.time > 0
         ? {
@@ -68,6 +78,37 @@ export class Rooftops {
     this.ground = null
     this.buffer = this.grace = this.landed = 0
     this.emit(spring ? 'spring' : first ? 'jump' : 'double')
+    if (perfect) {
+      this.perfects++
+      this.score++
+      this.chain()
+      this.emit('perfect')
+      this.hurt(1)
+    }
+  }
+  chain() {
+    this.topCombo = Math.max(this.topCombo, ++this.combo)
+  }
+  hurt(points) {
+    if (!this.boss) return
+    this.boss.hp = Math.max(0, this.boss.hp - points)
+    if (this.boss.hp) return
+    this.score += BOSS.prize + 5 * this.rescued++
+    this.boss = null
+    this.nextBoss = this.x + BOSS.again
+    this.emit('rescue')
+  }
+  chase(dt) {
+    if (!this.boss) {
+      if (this.x < this.nextBoss) return
+      const max = BOSS.hp + BOSS.more * this.rescued
+      this.boss = { hp: max, max, left: BOSS.time }
+      this.emit('boss')
+    } else if ((this.boss.left -= dt) <= 0) {
+      this.boss = null
+      this.nextBoss = this.x + BOSS.retry
+      this.emit('escape')
+    }
   }
   pickup(item) {
     if (item.taken) return
@@ -75,6 +116,7 @@ export class Rooftops {
     const reach = star ? (this.magnet > 0 ? 64 : 20) : 18
     if (Math.abs(item.x - this.x - 4) >= reach || Math.abs(item.y - this.y + 15) >= reach) return
     item.taken = true
+    this.chain()
     if (star) {
       // Only ordinary stars fill the row. A fish and the second point of a
       // paired star never count toward a new bonus.
@@ -83,9 +125,12 @@ export class Rooftops {
         this.emit('pair', item)
       } else {
         this.score++
-        if (++this.lights === LIGHTS) this.bonus = BONUS_TIME
+        const full = ++this.lights === LIGHTS
+        if (full) this.bonus = BONUS_TIME
         this.emit('collect', item)
+        if (full) this.hurt(BOSS.row)
       }
+      this.hurt(1)
     } else if (item.kind === 'treat') {
       this.treats++
       this.magnet = BOOST_TIME
@@ -146,12 +191,19 @@ export class Rooftops {
         this.fall('barrier')
         return
       }
-      for (const item of r.items) this.pickup(item)
+      for (const item of r.items) {
+        this.pickup(item)
+        // The two routes of a fork cannot both be collected.
+        if (item.kind !== 'star' || item.taken || item.passed || r.upper || this.x - item.x < 30) continue
+        item.passed = true
+        this.combo = 0
+      }
       if (this.ground || this.vy < 0) continue
       if (r.upper && this.canLand(r.upper, prevY, r.upper.y)) this.land(r.upper)
       else if (this.canLand(r, prevY, oldTop)) this.land(r)
     }
     if (this.y > 48) return this.fall('gap')
+    this.chase(dt)
     if (this.roofs[0].end + this.roofs[0].gap < this.x - 190) this.roofs.shift()
     this.extend()
   }

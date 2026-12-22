@@ -1,46 +1,53 @@
-<main id="skyline-cat" data-mode="ready" lang="en" aria-label="Seungil Kim, rooftop run">
+<main id="skyline-cat" data-mode="ready" data-art='ART_DATA' lang="en" aria-label="Seungil Kim, rooftop run">
   <section class="rk-stage" aria-label="Seoul rooftop game">
     <canvas class="rk-sky" width="512" height="288" aria-hidden="true"></canvas>
     <header class="rk-hud">
       <button type="button" class="rk-home" aria-label="seungil.kim · Return to start">
-        <img src="data:image/png;base64,HOME_DATA" width="32" height="32" alt="" aria-hidden="true">
+        <img src="data:image/webp;base64,FACE_DATA" width="42" height="38" alt="" aria-hidden="true">
         <span>seungil.kim</span>
       </button>
       <div class="rk-meta">
         <span class="rk-city">SEOUL <time aria-label="Seoul time">--:--</time></span>
         <button type="button" class="rk-scarf" lang="ko" aria-label="목도리 바꾸기" aria-pressed="false" aria-keyshortcuts="C">
-          <canvas aria-hidden="true" width="21" height="18"></canvas>
+          <canvas aria-hidden="true" width="84" height="72"></canvas>
         </button>
         <button type="button" class="rk-sound" aria-label="Sound" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M2 9H6V7H8V5H10V3H12V21H10V19H8V17H6V15H2Z"/>
-            <path class="rk-off" d="M15 8H17V10H19V12H17V14H15V16H17V14H19V12H21V14H23V16H21V14H19V12H21V10H23V8H21V10H19V12H17V10H15Z"/>
-            <path class="rk-on" d="M15 8H17V10H19V14H17V16H15V14H16V10H15ZM18 5H20V7H22V9H23V15H22V17H20V19H18V17H20V15H21V9H20V7H18Z"/>
+            <path d="M2.5 9H6L11 4.4Q12 3.8 12 5V19Q12 20.2 11 19.6L6 15H2.5Q1.8 15 1.8 14.2V9.8Q1.8 9 2.5 9Z"/>
+            <path class="rk-off rk-line" d="M15.5 9L21.5 15M21.5 9L15.5 15"/>
+            <path class="rk-on rk-line" d="M15.2 9Q17 12 15.2 15M18.4 6.4Q22 12 18.4 17.6"/>
           </svg>
         </button>
         <button type="button" class="rk-pause" aria-label="Pause motion" aria-pressed="false" aria-keyshortcuts="P">
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path class="rk-off" d="M5 4H10V20H5ZM14 4H19V20H14Z"/>
-            <path class="rk-on" d="M6 3H9V5H12V7H15V9H18V11H21V14H18V16H15V18H12V20H9V22H6Z"/>
+            <path class="rk-off" d="M6 4H9Q10 4 10 5V19Q10 20 9 20H6Q5 20 5 19V5Q5 4 6 4ZM15 4H18Q19 4 19 5V19Q19 20 18 20H15Q14 20 14 19V5Q14 4 15 4Z"/>
+            <path class="rk-on" d="M6 4.4Q6 2.8 7.4 3.6L19.4 10.9Q20.8 12 19.4 13.1L7.4 20.4Q6 21.2 6 19.6Z"/>
           </svg>
         </button>
       </div>
     </header>
     <div class="rk-course" hidden>
-      <div class="rk-score"><canvas aria-hidden="true" width="23" height="23"></canvas><b>0</b></div>
+      <div class="rk-score"><canvas aria-hidden="true" width="64" height="64"></canvas><b>0</b></div>
       <span class="rk-speed" aria-label="Running speed">1.00×</span>
     </div>
     <div class="rk-menu">
-      <h1><span>Seungil Kim</span><img class="rk-name" src="data:image/png;base64,WORDMARK_DATA" width="168" height="34" alt="" aria-hidden="true"></h1>
+      <h1><span>Seungil Kim</span><svg class="rk-name" viewBox="0 0 336 76" aria-hidden="true">
+        <defs><linearGradient id="rk-gold" x2="0" y2="1"><stop offset=".2" stop-color="#fff7b8"/><stop offset=".52" stop-color="#ffd93b"/><stop offset=".54" stop-color="#ffab2e"/><stop offset=".95" stop-color="#ff6a4a"/></linearGradient></defs>
+        <g transform="skewX(-9)" text-anchor="middle" stroke-linejoin="round">
+          <text class="rk-rim" x="174" y="55">Seungil Kim</text>
+          <text class="rk-ink" x="174" y="55">Seungil Kim</text>
+          <text x="174" y="55" fill="url(#rk-gold)">Seungil Kim</text>
+        </g>
+      </svg></h1>
       <div class="rk-job">Software Engineer</div>
       <div class="rk-finish" hidden>
-        <canvas aria-hidden="true"></canvas>
+        <b class="rk-shout"></b>
         <p></p>
       </div>
       <div class="rk-invitation" aria-hidden="true">
         <div class="rk-face">
-          <svg viewBox="0 0 7 9"><path d="M0 0H2V1H3V2H4V3H6V4H7V5H6V6H4V7H3V8H2V9H0Z"/></svg>
-          <canvas width="23" height="7"></canvas>
+          <svg viewBox="0 0 9 10"><path d="M1 1.2Q1 .2 2 .7L8 4.3Q8.8 5 8 5.7L2 9.3Q1 9.8 1 8.8Z"/></svg>
+          <b>PLAY</b>
         </div>
       </div>
     </div>
@@ -49,70 +56,32 @@
     <button class="rk-cheese" type="button" aria-label="치즈 쓰다듬고 목도리 바꾸기" lang="ko">
       <span>치즈</span>
     </button>
-    <span id="rk-manual" class="rk-reader">Tap or press Space to jump. Tap again for a second jump. Collect six stars for double points until the lights run out. The run gets faster. Falling or hitting a barrier ends the run. Tap again or press R to retry. C switches scarves. Press P to pause and Escape to go home.</span>
+    <span id="rk-manual" class="rk-reader">Tap or press Space to jump. Tap again for a second jump. Collect six stars for a special move and double points until the lights run out. A jump from the very edge is PERFECT and earns a point. When the fish thief appears, collect stars to beat it. The run gets faster. Falling or hitting a barrier ends the run. Tap again or press R to retry. C switches scarves. Press P to pause and Escape to go home.</span>
     <div class="rk-reader" role="status" aria-live="polite" aria-atomic="true"></div>
   </section>
   <nav class="rk-links" aria-label="Personal links">
     <a class="rk-blog" href="https://ks1ksi.io/" target="_blank" rel="me noopener noreferrer">
-      <svg viewBox="0 0 20 20" aria-hidden="true">
-        <path fill="#bd543e" d="M4 2H17V18H3V17H2V4H3V3H4Z"/>
-        <path fill="#fff0bd" d="M4 2H16V15H4V16H3V3H4Z"/>
-        <path fill="#fa9356" d="M5 1H17V14H4V2H5Z"/>
-        <path fill="#c95749" d="M5 2H7V14H5Z"/>
-        <path fill="#fff7cf" d="M8 4H15V6H8ZM4 15H16V17H4Z"/>
-        <path fill="#f05667" d="M11 16H13V20H11Z"/>
-      </svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><g stroke="#1d1036" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path fill="#fff4d8" d="M7 7H25V28H9Q6 28 6 25Z"/><path fill="#ff7a3c" d="M9 3H26V24H9Q6 24 6 26V6Q6 3 9 3Z"/><path fill="#ff3355" d="M18 24V31L20.5 29L23 31V24Z"/></g><path fill="#c9471f" d="M7.2 6Q7.2 4.2 9 4.2H10.6V22.8H9Q8 22.8 7.2 23.4Z"/><path fill="#fff4d8" d="M14 8H22.500V12.500H14Z"/></svg>
       <span class="rk-label">Blog<small>ks1ksi.io</small></span>
     </a>
     <a class="rk-git" href="https://github.com/ks1ksi" target="_blank" rel="me noopener noreferrer">
-      <svg viewBox="0 0 20 20" aria-hidden="true">
-        <path fill="#a486fe" d="M2 3H18V4H19V17H1V4H2Z"/>
-        <path fill="#e9ddff" d="M1 4H19V6H1Z"/>
-        <path fill="#443775" d="M2 7H18V16H2Z"/>
-        <path fill="#fe93bf" d="M3 4H4V5H3Z"/>
-        <path fill="#75f4d7" d="M5 4H6V5H5Z"/>
-        <path fill="#f3e8ff" d="M4 8H6V10H8V11H9V12H8V13H6V15H4V13H5V12H7V11H5V10H4ZM10 13H16V15H10Z"/>
-      </svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><g stroke="#1d1036" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="5" width="26" height="22" rx="3.5" fill="#2a1a5e"/><path fill="#b9a5ff" d="M6.5 5H25.500Q29 5 29 8.500V11H3V8.500Q3 5 6.5 5Z"/></g><circle cx="7.5" cy="8.2" r="1.3" fill="#ff4f7b"/><circle cx="11.5" cy="8.2" r="1.3" fill="#ffd93b"/><path d="M8 15L12 18.500L8 22M15 22H22" fill="none" stroke="#7dffe0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="rk-label">GitHub<small>@ks1ksi</small></span>
     </a>
     <a class="rk-work" href="https://www.linkedin.com/in/ks1ksi/" target="_blank" rel="me noopener noreferrer">
-      <svg viewBox="0 0 20 20" aria-hidden="true">
-        <path fill="#d1eaff" d="M7 2H13V6H11V4H9V6H7Z"/>
-        <path fill="#518ce6" d="M2 5H18V6H19V17H1V6H2Z"/>
-        <path fill="#81d6ff" d="M2 5H18V6H19V11H1V6H2Z"/>
-        <path fill="#314aa5" d="M1 10H19V12H1Z"/>
-        <path fill="#e7f6ff" d="M8 10H12V13H8ZM3 6H6V7H3Z"/>
-      </svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><g stroke="#1d1036" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path fill="none" stroke-width="5" d="M12 9V6Q12 5 13 5H19Q20 5 20 6V9"/><path fill="none" stroke="#e7f6ff" stroke-width="2" d="M12 9V6Q12 5 13 5H19Q20 5 20 6V9"/><rect x="3" y="9" width="26" height="18" rx="3.5" fill="#3f8cf0"/><path fill="#8fd2ff" d="M6.5 9H25.500Q29 9 29 12.500V16Q16 21 3 16V12.500Q3 9 6.5 9Z"/><rect x="13" y="15" width="6" height="6" rx="1.5" fill="#ffd93b"/></g></svg>
       <span class="rk-label">LinkedIn<small>in/ks1ksi</small></span>
     </a>
     <a class="rk-insta" href="https://www.instagram.com/ks1ksi/" target="_blank" rel="me noopener noreferrer">
-      <svg viewBox="0 0 20 20" aria-hidden="true">
-        <path fill="#e5689d" d="M1 5H5V3H12V5H18V6H19V16H18V17H2V16H1Z"/>
-        <path fill="#ffacc1" d="M2 5H18V6H19V9H1V6H2Z"/>
-        <path fill="#fcdfad" d="M14 6H17V8H14Z"/>
-        <path fill="#fff3db" d="M7 6H12V7H14V9H15V13H14V15H12V16H7V15H5V13H4V9H5V7H7Z"/>
-        <path fill="#383068" d="M7 8H12V9H13V13H12V14H7V13H6V9H7Z"/>
-        <path fill="#a1e5ff" d="M8 9H10V11H8Z"/>
-      </svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><g stroke="#1d1036" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path fill="#ff5c9a" d="M11 8L13 5H19L21 8H25.500Q29 8 29 11.500V24Q29 27 25.5 27H6.500Q3 27 3 24V11.500Q3 8 6.5 8Z"/><circle cx="16" cy="17.5" r="7" fill="#fff"/><circle cx="16" cy="17.5" r="3.8" fill="#46c8ff"/></g><circle cx="14.6" cy="16" r="1.4" fill="#fff"/><rect x="22.5" y="10.8" width="3.6" height="2.6" rx="1" fill="#ffe95c"/></svg>
       <span class="rk-label">Instagram<small>@ks1ksi</small></span>
     </a>
     <a class="rk-solve" href="https://solved.ac/profile/ksi990302" target="_blank" rel="me noopener noreferrer">
-      <svg viewBox="0 0 20 20" aria-hidden="true">
-        <path fill="#34ac98" d="M5 2H15V4H17V6H19V9H17V11H15V13H13V15H11V17H9V15H7V13H5V11H3V9H1V6H3V4H5Z"/>
-        <path fill="#6ee5bd" d="M5 2H15V4H17V6H19V8H1V6H3V4H5Z"/>
-        <path fill="#b8ffdc" d="M8 4H12V6H14V8H6V6H8ZM3 6H5V4H7V6H5V8H3Z"/>
-        <path fill="#e7fff2" d="M9 4H11V6H9Z"/>
-        <path fill="#5de6bb" d="M7 8H13V10H12V13H11V15H9V13H8V10H7Z"/>
-      </svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><g stroke="#1d1036" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path fill="#2fd0a5" d="M9 5H23L30 13L16 29L2 13Z"/><path fill="#a8ffdc" d="M9 5H23L30 13H2Z"/><path fill="#e9fff6" d="M16 5L11 13H21Z"/><path fill="#6ff0c4" d="M11 13H21L16 29Z"/></g></svg>
       <span class="rk-label">solved.ac<small>ksi990302</small></span>
     </a>
     <a class="rk-mail" href="mailto:me@ks1ksi.io">
-      <svg viewBox="0 0 20 20" aria-hidden="true">
-        <path fill="#d59b4a" d="M1 5H19V17H1Z"/>
-        <path fill="#ffd673" d="M1 4H19V15H1Z"/>
-        <path fill="#fff0bb" d="M1 4H19V6H17V7H15V9H13V10H11V12H9V10H7V9H5V7H3V6H1Z"/>
-        <path fill="#a45f47" d="M1 5H3V7H5V8H7V10H9V11H11V10H13V8H15V7H17V5H19V8H17V9H15V11H13V12H11V13H9V12H7V11H5V9H3V8H1Z"/>
-      </svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><g stroke="#1d1036" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="7" width="26" height="19" rx="3" fill="#ffd93b"/><path fill="#fff4c8" d="M4 8.500Q5 7 7 7H25Q27 7 28 8.500L17.5 18Q16 19.2 14.5 18Z"/></g><circle cx="16" cy="21" r="2.6" fill="#ff3355" stroke="#1d1036" stroke-width="1.6"/></svg>
       <span class="rk-label">Email<small>me@ks1ksi.io</small></span>
     </a>
   </nav>
