@@ -32,6 +32,12 @@ const art = {
   song: 'rooftop-rush.mp3',
 }
 
+// While a deployment spreads, a server that is still old can answer a new
+// address with an old file. Browsers must not keep that for long, so _headers
+// lets them ask again after ten minutes. Files were once kept for a year, and
+// the prefix gives everyone new addresses in place of those.
+const stamp = (data) => createHash('sha256').update('2').update(data).digest('hex').slice(0, 12)
+
 function artwork() {
   const loaded = [...Object.values(cat), ...Object.values(art)].map((name) => 'assets/' + name)
   const entries = new Map([...icons, ...loaded].map((name) => [name, readFileSync('static/' + name)]))
@@ -43,7 +49,7 @@ function artwork() {
   entries.set('site.webmanifest', Buffer.from(manifest.replaceAll('BRAND_REV', revision)))
   // Each picture has its own version, so that a new icon does not send every
   // visitor back for a cat that has not changed.
-  const version = (name) => createHash('sha256').update(entries.get('assets/' + name)).digest('hex').slice(0, 12)
+  const version = (name) => stamp(entries.get('assets/' + name))
   return { entries, revision, version }
 }
 
@@ -95,7 +101,7 @@ function gameScript(standalone, brand) {
   })
 }
 
-const scriptUrl = (name, code) => 'assets/' + name + '?v=' + createHash('sha256').update(code).digest('hex').slice(0, 12)
+const scriptUrl = (name, code) => 'assets/' + name + '?v=' + stamp(code)
 // Shaders travel as text. Comments and spare spaces stay here.
 function liveScript() {
   const tidy = (code) =>

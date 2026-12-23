@@ -124,3 +124,10 @@ test('every picture of Cheese lies where its sheet has it', () => {
     }
   }
 })
+
+test('no file is kept so long that a bad answer during a deployment sticks', () => {
+  const ages = Array.from(output.get('_headers').toString().matchAll(/^\/assets\/\*\n(?: .*\n)*? +Cache-Control: (.*)$/gm), (m) => m[1])
+  assert.equal(ages.length, 1)
+  assert.ok(Number(ages[0].match(/max-age=(\d+)/)[1]) <= 3600)
+  assert.doesNotMatch(ages[0], /immutable/)
+})
