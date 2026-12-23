@@ -12,8 +12,13 @@ const shapes = {
   mackerel:
     '<path fill="#2b8f9c" d="M18 12L23.4 6.6L22 12L23.4 17.4Z"/><path fill="#2b8f9c" d="M1 12.4Q7 6 13 7.6Q17 8.8 19.4 12Q17 15.4 13 16.6Q6 18 1 12.4Z"/><path fill="#eaf6f4" stroke="none" d="M2.4 12.8Q9 14.4 18 12.4Q15.6 15 12.8 15.6Q6.6 16.8 2.4 12.8Z"/><path fill="none" stroke-width="1.3" stroke-linecap="round" d="M8.6 8.8L9.6 11M11.6 8.6L12.6 11.2M14.6 9.4L15.4 11.6"/><circle cx="4.9" cy="11.4" r=".55"/>',
   bone: '<path fill="none" stroke-width="4.6" stroke-linecap="round" d="M7 12H20M11 8.6V15.4M14.4 9.2V14.8M20 9L22.4 7.4M20 15L22.4 16.6M20 9V15"/><path fill="none" stroke="#fff6e4" stroke-width="2" stroke-linecap="round" d="M7 12H20M11 8.6V15.4M14.4 9.2V14.8M20 9L22.4 7.4M20 15L22.4 16.6M20 9V15"/><path fill="#fff6e4" d="M1.4 12Q3 7.8 8 8.6V15.4Q3 16.2 1.4 12Z"/><circle cx="4.6" cy="11.2" r=".55"/>',
+  // A long flat stick, torn open at the top with the cream coming out. It is
+  // taller than the box it is drawn in.
   churu:
-    '<path fill="#ffd9e6" d="M10.4 1H13.6V5H10.4Z"/><path fill="#ff3d63" d="M8.6 5H15.4L17 8V23H7V8Z"/><path fill="#fff" stroke="none" d="M8 10.4H16V17.6H8Z"/><path fill="#ff8d4a" stroke="none" d="M9.4 14Q11.6 11.4 13.8 14L15.2 12.8V15.4L13.8 14.4Q11.6 16.8 9.4 14Z"/><path fill="none" stroke-width="1.2" d="M7 20.4H17"/>',
+    '<g stroke-width="1.3"><path fill="#fffaf0" d="M6.4 -3.4L7.8 -2.4L9.2 -3.4L10.6 -2.4L12 -3.4L13.4 -2.4L14.8 -3.4L16.2 -2.4L17.6 -3.4V-.4Q16.2 1.4 17 5Q17.8 12 17 19Q16.2 22.6 17.6 24.4V27.4L16.2 26.4L14.8 27.4L13.4 26.4L12 27.4L10.6 26.4L9.2 27.4L7.8 26.4L6.4 27.4V24.4Q7.8 22.6 7 19Q6.2 12 7 5Q7.8 1.4 6.4 -.4Z"/><path fill="#ff5c93" stroke="none" d="M7.5 5.2Q12 2.6 16.5 5.2Q17.3 12 16.5 19Q12 21.4 7.5 19Q6.7 12 7.5 5.2Z"/><path fill="#fffaf0" stroke="none" d="M7.1 9.4Q12 6.8 16.9 9.4Q17.1 12.4 16.9 15.4Q12 18 7.1 15.4Q6.9 12.4 7.1 9.4Z"/><path fill="#2b8f9c" stroke="none" d="M8.2 12.3Q10.8 9.2 13.9 11.8L16 10.2V14.4L13.9 12.8Q10.8 15.4 8.2 12.3Z"/><circle fill="#fff" stroke="none" cx="9.9" cy="11.9" r=".55"/><path fill="none" stroke-width=".8" stroke-linecap="round" d="M9 24.6V25.6M11 24.6V25.6M13 24.6V25.6M15 24.6V25.6M8.6 -.4H15.4"/><path fill="#ffc48a" d="M8 -2.6Q6.6 -6 9.4 -6.8Q10 -9.6 12.8 -8.8Q15.6 -8.6 15.4 -6Q17.4 -4.4 16 -2.6Q16.2 1.8 14.8 1.8Q13.4 1.8 13.4 -1.4Q12 -.4 10.8 -1.6Q9.2 -.6 8 -2.6Z"/><path fill="none" stroke="#fff" stroke-width="1" stroke-linecap="round" d="M10.4 -5.6Q10.8 -7.4 12.4 -7.4"/></g>',
+  // Squeezed out: short, creased, and rolled up from the bottom.
+  spent:
+    '<g stroke-width="1.3"><path fill="#fffaf0" d="M6.4 -3.4L7.8 -2.4L9.2 -3.4L10.6 -2.4L12 -3.4L13.4 -2.4L14.8 -3.4L16.2 -2.4L17.6 -3.4V-.4L15.4 3L17 7V12H7V7L8.6 3L6.4 -.4Z"/><path fill="#ff5c93" stroke="none" d="M9.2 3.6H14.8L16.3 7.2V11H7.7V7.2Z"/><path fill="none" stroke-width=".8" stroke-linecap="round" d="M9.6 5.4L12.6 6.6M15 7.6L11.8 8.8M8.6 -.4H15.4"/><path fill="#fffaf0" d="M6.6 10.6H17.4Q19.6 13 17.4 15.4H6.6Q4.4 13 6.6 10.6Z"/><path fill="#ff5c93" stroke="none" d="M8.4 11.3H14.6V14.7H8.4Z"/><path fill="none" stroke-width=".8" stroke-linecap="round" d="M17 12Q15.6 13 17 14"/></g>',
   chunk: '<path fill="#ffa58f" d="M5 13Q6 5 13 6Q20 7 19 14Q17 20 10 19Q5 18 5 13Z"/>',
   scale: '<circle fill="#7fd0d2" cx="12" cy="12" r="7"/>',
   cream: '<circle fill="#ffcf9e" cx="12" cy="12" r="7"/>',
@@ -129,28 +134,32 @@ window.cheeseTreats = ({ shape, say, perform, puff, spot, look, lookAhead, glad,
     churu(from) {
       const [tipX, tipY] = spot(0.59, 0.462)
       const tube = put('churu', 0.25)
-      // The nozzle meets the tongue, whichever side the tube comes from.
-      const lean = from[0] > tipX ? -28 : 28
-      const half = (spot(1, 0)[0] - spot(0, 0)[0]) * 0.115
-      const x = tipX - half * Math.sin((lean * Math.PI) / 180)
-      const y = tipY + half * Math.cos((lean * Math.PI) / 180)
+      // The torn end meets the tongue, whichever side the stick comes from. It
+      // turns around that end, so it can be used up without moving away.
+      const lean = from[0] > tipX ? -34 : 34
+      const unit = ((spot(1, 0)[0] - spot(0, 0)[0]) * 0.25) / 24
+      const hold = (dx, dy, turn, length = 1) =>
+        `translate(${tipX + dx}px, ${tipY + dy}px) rotate(${turn}deg) translateY(${unit * 18}px) scale(1, ${length})`
+      const [x, y] = [tipX, tipY]
       tube.animate(
         [
-          { transform: place(...from, lean * 3, 0.5), opacity: 0 },
+          { transform: hold(from[0] - tipX, from[1] - tipY, lean * 2.4), opacity: 0 },
           { opacity: 1, offset: 0.2 },
-          { transform: place(x, y, lean), opacity: 1 },
+          { transform: hold(0, 0, lean), opacity: 1 },
         ],
         { duration: 720, easing: 'cubic-bezier(.3,.9,.4,1)', fill: 'forwards' },
       )
-      look(x, y - 40)
+      look(x, y + 30)
       at(300, () => perform(['want'], 500))
       at(720, () => {
         lookAhead()
         perform(['lick0', 'lick1'], 170, 2050)
         say('churu~', 2000)
-        const path = Array.from({ length: 13 }, (_, i) => ({ transform: place(x + (i % 2 ? 2 : 0), y - (i % 2 ? 4 : 0), lean, 1 - i * 0.04, 1) }))
+        const path = Array.from({ length: 13 }, (_, i) => ({ transform: hold(i % 2 ? 1 : 0, i % 2 ? -3 : 0, lean) }))
         tube.animate(path, { duration: 2050, easing: 'linear', fill: 'forwards' })
       })
+      // In the end only the rolled up wrapper is left.
+      at(2350, () => (tube.innerHTML = shapes.spent))
       for (let i = 0; i < 6; i++)
         at(900 + i * 320, () => {
           if (i % 2) puff('cream', tipX, tipY, { x: i * 7 - 20, y: 22, size: 8, time: 420 })
@@ -160,8 +169,8 @@ window.cheeseTreats = ({ shape, say, perform, puff, spot, look, lookAhead, glad,
       at(2780, () => {
         tube.animate(
           [
-            { transform: place(x, y, lean, 0.52, 1), opacity: 1 },
-            { transform: place(x - lean, y + 90, lean * 4, 0.45, 0.9), opacity: 0 },
+            { transform: hold(0, 0, lean), opacity: 1 },
+            { transform: hold(-lean, 110, lean * 5), opacity: 0 },
           ],
           { duration: 420, easing: 'ease-in', fill: 'forwards' },
         )

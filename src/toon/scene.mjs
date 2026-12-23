@@ -259,12 +259,45 @@ export class Scene {
       c.arc(-5.6, -1, 1.1, 0, 7)
       c.fill()
     } else {
-      c.rect(-4, -9, 8, 17)
-      sticker(c, '#ff3355', 1, 1)
-      c.fillStyle = '#fff'
-      c.fillRect(-4, -9, 8, 3)
-      c.fillStyle = '#ffd3e6'
-      this.heart(0, 1.4, 2.6)
+      // A stick of churu, sealed at the bottom and torn open at the top. It
+      // has the shape of the one in home/treats.mjs.
+      c.rotate(0.42)
+      c.moveTo(-4.4, -10)
+      c.lineTo(4.4, -10)
+      c.lineTo(4.4, -8)
+      c.quadraticCurveTo(2.9, -6, 3.6, 0)
+      c.quadraticCurveTo(2.9, 8, 4.4, 9.4)
+      c.lineTo(4.4, 12)
+      for (let i = 1; i <= 6; i++) c.lineTo(4.4 - i * 1.467, i % 2 ? 10.9 : 12)
+      c.lineTo(-4.4, 9.4)
+      c.quadraticCurveTo(-2.9, 8, -3.6, 0)
+      c.quadraticCurveTo(-2.9, -6, -4.4, -8)
+      c.closePath()
+      sticker(c, '#fffaf0', 1, 1)
+      c.fillStyle = '#ff3f86'
+      c.fillRect(-3.3, -5.4, 6.6, 12)
+      c.fillStyle = '#fffaf0'
+      c.fillRect(-3.4, -2.4, 6.8, 5.6)
+      c.fillStyle = '#17798a'
+      c.beginPath()
+      c.ellipse(-0.6, 0.4, 2, 1.4, 0, 0, 7)
+      c.moveTo(0.6, 0.4)
+      c.lineTo(2.7, -1.2)
+      c.lineTo(2.7, 2)
+      c.fill()
+      // The cream wells up and one drop runs down.
+      c.beginPath()
+      c.moveTo(-3, -9.4)
+      c.bezierCurveTo(-4.6, -12.6, -2.4, -13.4, -1.6, -13.2)
+      c.bezierCurveTo(-0.8, -15.6, 2.4, -15, 2.4, -13)
+      c.bezierCurveTo(4.4, -12.4, 3.8, -10, 3.2, -9.4)
+      c.bezierCurveTo(3.2, -6.4, 1.4, -6.4, 1.4, -8.8)
+      c.quadraticCurveTo(-1, -7.8, -3, -9.4)
+      c.closePath()
+      c.fillStyle = '#ffb876'
+      c.strokeStyle = INK
+      c.lineWidth = 1
+      c.stroke()
       c.fill()
     }
     c.restore()
