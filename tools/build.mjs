@@ -18,7 +18,7 @@ const icons = [
   'assets/cheese-maskable.png',
 ]
 // Cheese on the link page: a still picture, then what makes it move.
-const cat = { still: 'cheese-sits.webp', moves: 'cheese-moves.webp', looks: 'cheese-looks.webp', treats: 'cheese-treats.webp' }
+const cat = { still: 'cheese-sits.webp', moves: 'cheese-moves.webp', looks: 'cheese-looks.webp', treats: 'cheese-treats.webp', meow: 'cheese-meow.mp3', purr: 'cheese-purr.mp3' }
 const gameFile = 'cheese-rush.js'
 const liveFile = 'cheese-live.js'
 // Loaded by the game itself.
@@ -55,7 +55,7 @@ function artwork() {
 
 // One file has no server to ask, so it carries the pictures but not the song.
 function sources(standalone, brand) {
-  const list = Object.entries(art).filter(([key]) => !standalone || key !== 'song')
+  const list = Object.entries({ ...art, meow: cat.meow }).filter(([key]) => !standalone || key !== 'song')
   const url = (name) =>
     standalone
       ? 'data:' + (name.endsWith('woff2') ? 'font/woff2' : 'image/webp') + ';base64,' + brand.entries.get('assets/' + name).toString('base64')
@@ -144,6 +144,8 @@ export function render({ standalone = false, client } = {}, brand = artwork()) {
     moves: url(cat.moves),
     looks: url(cat.looks),
     treats: url(cat.treats),
+    meow: url(cat.meow),
+    purr: url(cat.purr),
     live: script(liveFile, liveScript()),
     game: script(gameFile, game),
   }

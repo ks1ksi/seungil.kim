@@ -1,10 +1,11 @@
-# Cheese Rush, the song. Every sound in it is computed here, the cat included.
+# Cheese Rush, the song. Every sound in it is computed here, except the cat,
+# which is a real one (tools/cat.py).
 #   pip install numpy scipy
 #   python3 tools/song.py song.wav
 #   ffmpeg -i song.wav -c:a libmp3lame -b:a 96k -map_metadata -1 -id3v2_version 0 static/assets/rooftop-rush.mp3
 # src/sound.mjs jumps between the bars below, so keep them in step:
 #   0 intro, 4 verse, 12 build, 16 chorus, 32 the pigeon, 40 chorus a tone up, 56 outro
-import numpy as np,sys
+import numpy as np,subprocess,sys
 from scipy.signal import fftconvolve,butter,sosfilt,sosfilt_zi
 from scipy.io import wavfile
 SR=44100;BPM=150;B=60/BPM;BAR=4*B;BARS=60;N=int((BARS*BAR+3)*SR);rng=np.random.default_rng(7)
@@ -38,20 +39,13 @@ def bass(m,d,drive=1.6,growl=0):
     for k in range(1,16):y+=np.sin(2*np.pi*f*k*t)*(.62/k)*np.exp(-t*(1.5+k*1.1))
     if growl:y+=growl*np.sin(2*np.pi*f*2*t+3.2*(.5+.5*np.sin(2*np.pi*5/ (2*B) *t))*np.sin(2*np.pi*f*t))
     return np.tanh(y*drive)*env(t,d,.004,.025)*.62
-def res(x,f,q):# time varying formant, block based
-    o=np.zeros_like(x);z1=z2=0.;n=128
-    from scipy.signal import lfilter
-    zi=np.zeros(2)
-    for i in range(0,len(x),n):
-        w=2*np.pi*f[i]/SR;al=np.sin(w)/(2*q);a0=1+al;o[i:i+n],zi=lfilter([al/a0,0,-al/a0],[1,-2*np.cos(w)/a0,(1-al)/a0],x[i:i+n],zi=zi)
-    return o
-def meow(m,d,style=0):# "nya-ang": i -> a -> o, with a scoop into the note
-    t=T(d);u=t/d;p=m-3.5*np.exp(-t*26)-(2.2*np.clip((u-.72)/.28,0,1)**2 if style==0 else 0)+.22*np.sin(2*np.pi*6.2*t)*np.clip((t-.16)/.15,0,1)
-    s=saw(hz(p),t,0)*.8+.05*rng.standard_normal(len(t))
-    k=np.clip(u/.28,0,1);k=k*k*(3-2*k);e=np.clip((u-.62)/.38,0,1)
-    f1=(330+(880-330)*k)*(1-e)+520*e;f2=(2500+(1500-2500)*k)*(1-e)+1050*e;f3=np.full_like(t,3300.)
-    y=res(s,f1,5)*1.+res(s,f2,8)*.85+res(s,f3,8)*.35+.10*np.sin(2*np.pi*np.cumsum(hz(p))/SR)
-    return y*env(t,d,.02,.09)*(.75+.25*np.sin(np.pi*np.clip(u,0,1)))*2.1
+CAT=np.frombuffer(subprocess.run(['ffmpeg','-v','error','-i','static/assets/cheese-meow.mp3','-ac','1','-ar',str(SR),'-f','f32le','-'],capture_output=True,check=True).stdout,np.float32).astype(float)
+CAT=CAT[np.argmax(np.abs(CAT)>.01):]
+def meow(m,d,style=0):# the real cat, folded to within a fifth of its own voice
+    while m>77:m-=12
+    while m<66:m+=12
+    k=hz(m)/485;x=np.interp(np.arange(int(len(CAT)/k))*k,np.arange(len(CAT)),CAT)
+    n=min(len(x),int(max(d,.42)*SR));x=x[:n].copy();e=min(n,int(.06*SR));x[-e:]*=np.linspace(1,0,e);return x*2.1
 def lead(m,d,pm=None):
     t=T(d);g=np.exp(-t*34);p=m+((pm-m)*g if pm else 0)+.13*np.sin(2*np.pi*5.6*t)*np.clip((t-.2)/.2,0,1);f=hz(p)
     y=.55*saw(f*1.004,t,.1)+.55*saw(f*.996,t,.6)+.5*np.sign(np.sin(2*np.pi*np.cumsum(f)/SR))*.7+.35*np.sin(2*np.pi*np.cumsum(f*2)/SR)

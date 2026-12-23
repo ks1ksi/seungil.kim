@@ -254,7 +254,7 @@ let serve
 const hands = {
   home,
   url: files.treats,
-  cry: (name) => voice?.say(name),
+  cry: (how) => voice?.say(how),
   purr: (seconds) => voice?.purr(seconds),
   say,
   perform,
@@ -268,14 +268,16 @@ const hands = {
     busy = now()
     const full = meals % 6 === 0
     say(full ? 'full!' : text, full ? 1800 : 1000)
-    voice?.say(full ? 'yawn' : text === 'more?' ? 'ask' : 'trill')
+    if (full) voice?.purr(1.6)
+    else if (text === 'more?') voice?.say({ pitch: 1.08 })
     perform(['smile'], full ? 1500 : 900)
     if (full) setTimeout(() => now() > act.until && (busy = now() - 1e6), 1700)
   },
 }
-// Fetches the pictures of the treats, once the page itself has settled.
+// Fetches the pictures of the treats and the voice, once the page itself has settled.
 function stock() {
   serve ??= window.cheeseTreats?.(hands)
+  call()
 }
 function feed(x, y) {
   stir(true)
@@ -289,9 +291,10 @@ header.addEventListener('click', (e) => {
 
 // Cheese has a voice, but only for those who touch Cheese. A finger counts as a
 // press for the browser when it lifts, a mouse when it goes down.
+const call = () => (voice ??= window.cheeseVoice?.(files))
 function hear(e) {
   if (home.hidden || !(onTail || header.contains(e.target))) return
-  voice ??= window.cheeseVoice?.()
+  call()
   voice?.wake()
 }
 for (const name of ['pointerup', 'keydown']) window.addEventListener(name, hear, true)
@@ -310,7 +313,7 @@ window.addEventListener(
     stir()
     onTail = !home.hidden && !e.target.closest?.('a') && ready() && touchTail(e.clientX, e.clientY, e.pointerType === 'mouse' ? undefined : 0.11)
     hear(e)
-    if (onTail) voice?.say('yow')
+    if (onTail) voice?.say({ pitch: 1.16, loud: 0.6 })
   },
   { passive: true }
 )
@@ -321,7 +324,7 @@ window.addEventListener(
     stir()
     if (calm.matches) return
     look(e.clientX, e.clientY)
-    if (ready() && touchTail(e.clientX, e.clientY)) voice?.say('yow')
+    if (ready() && touchTail(e.clientX, e.clientY)) voice?.say({ pitch: 1.16, loud: 0.6 })
   },
   { passive: true }
 )
@@ -415,7 +418,7 @@ button.addEventListener('click', (e) => {
   const petting = e.detail > 0 && (stroke?.far || onTail)
   stroke = null
   if (opened || petting) return
-  voice?.say('hello')
+  voice?.say()
   history.pushState({ cheese: true }, '', '#cheese')
   open()
 })

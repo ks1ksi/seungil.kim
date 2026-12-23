@@ -106,7 +106,7 @@ window.cheeseTreats = ({ home, url, cry, purr, say, perform, spot, look, lookAhe
       })
       at(420, () => {
         perform(['want'], 700)
-        cry('nya')
+        cry()
       })
       at(770, () =>
         move(tin, 260, (p) => {
@@ -123,7 +123,7 @@ window.cheeseTreats = ({ home, url, cry, purr, say, perform, spot, look, lookAhe
       at(1350, () => {
         perform(['dip0', 'dip1'], 150, 1650)
         say('nom nom', 1600)
-        cry('yum')
+        purr(1.5)
         move(tin, 1500, (p) => tin.put(x + Math.sin(p * 31) * 3 * k, y, Math.sin(p * 31) * 3.5 * (1 - p * p)))
       })
       for (let i = 0; i < 7; i++)
@@ -152,7 +152,7 @@ window.cheeseTreats = ({ home, url, cry, purr, say, perform, spot, look, lookAhe
       toss(fish, from, [x, y], 640, 90, (p, px, py) => fish.put(px, py, lean * (1 - p) + wriggle(p * 0.64) * 10))
       at(330, () => {
         perform(['reach'], 1100)
-        cry('mew')
+        cry({ pitch: 1.08 })
       })
       at(650, () => {
         say('got it!', 750)
@@ -171,7 +171,7 @@ window.cheeseTreats = ({ home, url, cry, purr, say, perform, spot, look, lookAhe
         lookAhead()
         perform(['chew', 'smile'], 120, 950)
         say('crunch!', 900)
-        cry('yum')
+        purr(1)
       })
       at(2420, () => {
         clear()
@@ -193,7 +193,7 @@ window.cheeseTreats = ({ home, url, cry, purr, say, perform, spot, look, lookAhe
       look(tipX, tipY + 30)
       at(300, () => {
         perform(['want'], 500)
-        cry('ask')
+        cry()
       })
       at(730, () => {
         lookAhead()
@@ -237,7 +237,7 @@ window.cheeseTreats = ({ home, url, cry, purr, say, perform, spot, look, lookAhe
     const [word, face] = words[kind]
     const plain = () => {
       say(word, 1300)
-      cry('yum')
+      cry()
       perform([face], 1300)
       at(1300, () => glad('yum!'))
     }

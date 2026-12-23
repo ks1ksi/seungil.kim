@@ -1,6 +1,7 @@
 const { chromium, webkit, firefox } = require('playwright-core'),
   assert = require('node:assert/strict')
-const url = process.argv[2] || require('node:url').pathToFileURL(process.cwd() + '/dist/index.html').href
+const serve = require('./serve.cjs')
+let url, server
 
 async function check(engine) {
   const browser = await engine.launch(engine === chromium ? { executablePath: engine.executablePath() } : {})
@@ -107,7 +108,8 @@ async function check(engine) {
         await page.waitForTimeout(1500)
       }
       assert.deepEqual(await page.evaluate(() => ['tuna!!', 'got it!', 'churu~'].filter((word) => !window.heard.has(word))), [])
-      assert.ok((await sounds()).filter(([, loop]) => !loop).length >= 4, 'Cheese asks for treats and munches them')
+      const meows = (await sounds()).filter(([seconds, loop]) => !loop && seconds < 1)
+      assert.ok(meows.length >= 3, 'Cheese asks for every treat')
       await page.waitForFunction(() => !document.querySelector('.fx'))
       await page.waitForTimeout(1100)
       const picture = await page.locator('.cat').boundingBox()
@@ -194,8 +196,12 @@ async function check(engine) {
   }
 }
 ;(async () => {
+  server = await serve()
+  url = process.argv[2] || server.url
   for (const engine of [chromium, webkit, firefox]) await check(engine)
-})().catch((e) => {
-  console.error(e)
-  process.exitCode = 1
-})
+})()
+  .catch((e) => {
+    console.error(e)
+    process.exitCode = 1
+  })
+  .finally(() => server?.close())

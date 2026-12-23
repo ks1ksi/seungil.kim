@@ -1,4 +1,4 @@
-import { sing } from './voice.mjs'
+import { load, decode, meow } from './voice.mjs'
 import { createSong } from './song.mjs'
 
 // Quiet, user-initiated chiptune. No sampler files or automatic playback.
@@ -22,10 +22,17 @@ const tune = [
   [64, 0, 0, 67, 0, 66, 0, 0],
   [64, 0, 0, 61, 0, 0, 0, 0],
 ]
-// What Cheese says to it all, and how loud.
-const CALLS = { pet: ['ask', 0.26], treat: ['nya', 0.26], fish: ['mew', 0.2], punch: ['nya', 0.36], rescue: ['trill', 0.3], fall: ['sad', 0.22] }
+// How Cheese says meow to it all.
+const CALLS = {
+  pet: { loud: 0.45 },
+  treat: { pitch: 1.08, loud: 0.45 },
+  fish: { pitch: 1.14, loud: 0.36 },
+  punch: { pitch: 1.12, loud: 0.65 },
+  rescue: { pitch: 1.04, loud: 0.5 },
+  fall: { pitch: 0.88, loud: 0.45 },
+}
 const freq = (step) => 440 * Math.pow(2, (step - 69) / 12)
-export function createSound(song) {
+export function createSound(song, cry) {
   let track, fight
   let ctx,
     out,
@@ -75,34 +82,14 @@ export function createSound(song) {
       beat = (beat + 1) % 64
     }
   }
-  // Sung once when the sound comes on, so that no jump has to wait for it.
-  const takes = {}
-  function rehearse() {
-    for (const [word] of Object.values(CALLS)) {
-      if (takes[word]) continue
-      const data = sing(word, ctx.sampleRate)
-      takes[word] = ctx.createBuffer(1, data.length, ctx.sampleRate)
-      takes[word].getChannelData(0).set(data)
-    }
-  }
-  let mouth
+  // The meow once it has arrived, and the last one of it.
+  let real, mouth
   let landed = 0
   function call(name, t) {
-    const [word, loud] = CALLS[name]
-    const source = ctx.createBufferSource()
-    const gain = ctx.createGain()
-    source.buffer = takes[word]
-    source.playbackRate.value = 0.95 + Math.random() * 0.1
-    gain.gain.value = loud
-    source.connect(gain).connect(ctx.destination)
+    if (!real) return
     // One mouth, one call.
-    mouth?.gain.setTargetAtTime(0, t, 0.02)
-    mouth = gain
-    source.start(t)
-    source.onended = () => {
-      gain.disconnect()
-      if (mouth === gain) mouth = null
-    }
+    mouth?.setTargetAtTime(0, t, 0.02)
+    mouth = meow(ctx, real, t, CALLS[name])
   }
   function effect(name, count = 1) {
     // The song keeps up with the pigeon even while nobody listens.
@@ -151,20 +138,10 @@ export function createSound(song) {
     } else if (name === 'fall') note(64, now, 0.24, 0.056, 'triangle', -13)
   }
   // Fetched only when somebody turns the sound on.
-  async function loadSong() {
-    if (!song) return
-    try {
-      const response = await fetch(song)
-      if (!response.ok) return
-      const data = await response.arrayBuffer()
-      const buffer = await new Promise((done, fail) => {
-        const p = ctx.decodeAudioData(data, done, fail)
-        p?.catch?.(fail)
-      })
-      track = createSong(ctx, buffer, fight ? 'boss' : 'intro')
-    } catch {
-      track = null
-    }
+  const fetchSound = (url, use) => url && load(url).then((data) => decode(ctx, data)).then(use).catch(() => {})
+  function fetchAll() {
+    fetchSound(cry, (buffer) => (real = buffer))
+    fetchSound(song, (buffer) => (track = createSong(ctx, buffer, fight ? 'boss' : 'intro')))
   }
   function sync() {
     clearInterval(timer)
@@ -200,8 +177,7 @@ export function createSound(song) {
           out.frequency.value = 3200
           out.Q.value = 0.5
           out.connect(ctx.destination)
-          rehearse()
-          loadSong()
+          fetchAll()
         } catch {
           return false
         }

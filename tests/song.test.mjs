@@ -1,35 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { calls, sing, hum } from '../src/voice.mjs'
 import { createSong, BAR } from '../src/song.mjs'
 
 const RATE = 44100
-const rms = (data) => Math.sqrt(data.reduce((sum, v) => sum + v * v, 0) / data.length)
-function dice(seed) {
-  return () => (seed = (seed * 16807) % 2147483647) / 2147483647
-}
-
-test('every call of Cheese is short, clean and never quite the same', () => {
-  for (const name of calls) {
-    const a = sing(name, RATE, dice(7))
-    const b = sing(name, RATE, dice(8))
-    assert.ok(a.every(Number.isFinite), name)
-    assert.ok(a.length > RATE * 0.25 && a.length < RATE * 1.3, name)
-    assert.ok(rms(a) > 0.08, name + ' can be heard')
-    assert.ok(Math.max(...a.map(Math.abs)) <= 0.901, name + ' does not clip')
-    // No click at either end.
-    assert.ok(Math.abs(a[0]) < 0.02 && Math.abs(a.at(-1)) < 0.02, name)
-    assert.notEqual(a.length, b.length, name)
-  }
-  assert.ok(sing('hello', 48000, dice(3)).every(Number.isFinite))
-})
-
-test('the purr goes round without a gap', () => {
-  const loop = hum(RATE, dice(5))
-  assert.ok(loop.every(Number.isFinite))
-  assert.ok(Math.abs(loop[0] - loop.at(-1)) < 0.12)
-})
-
 // Just enough of an audio context to follow what is played when.
 function stage() {
   const log = []
