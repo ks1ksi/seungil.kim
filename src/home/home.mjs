@@ -256,6 +256,7 @@ const hands = {
   home,
   url: files.treats,
   cry: (how) => voice?.say(how),
+  eat: (kind) => voice?.eat(kind),
   say,
   perform,
   spot,

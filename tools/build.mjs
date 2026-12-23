@@ -18,7 +18,7 @@ const icons = [
   'assets/cheese-maskable.png',
 ]
 // Cheese on the link page: a still picture, then what makes it move.
-const cat = { still: 'cheese-sits.webp', moves: 'cheese-moves.webp', looks: 'cheese-looks.webp', treats: 'cheese-treats.webp', meow: 'cheese-meow.mp3', purr: 'cheese-purr.mp3' }
+const cat = { still: 'cheese-sits.webp', moves: 'cheese-moves.webp', looks: 'cheese-looks.webp', treats: 'cheese-treats.webp', meow: 'cheese-meow.mp3', purr: 'cheese-purr.mp3', eats: 'cheese-eats.mp3' }
 const gameFile = 'cheese-rush.js'
 const liveFile = 'cheese-live.js'
 // Loaded by the game itself.
@@ -146,6 +146,7 @@ export function render({ standalone = false, client } = {}, brand = artwork()) {
     treats: url(cat.treats),
     meow: url(cat.meow),
     purr: url(cat.purr),
+    eats: url(cat.eats),
     live: script(liveFile, liveScript()),
     game: script(gameFile, game),
   }

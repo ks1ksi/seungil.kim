@@ -40,7 +40,7 @@ node tools/toon/home.mjs     # 링크 페이지 치즈
 node tools/toon/treats.mjs   # 먹이
 node tools/toon/bake.mjs plaid flower props cut-plaid cut-flower   # 게임
 python3 tools/toon/pack.py   # 압축
-python3 tools/cat.py <폴더>      # 고양이 소리. 원본 주소는 파일 첫머리에 있습니다.
+python3 tools/cat.py <폴더>      # 고양이와 먹는 소리. 원본 주소는 파일 첫머리에 있습니다.
 python3 tools/song.py song.wav   # 노래. MP3로 바꾸는 명령은 파일 첫머리에 있습니다.
 ```
 
@@ -55,4 +55,4 @@ npm run build && npm run test:all
 
 ## 라이선스
 
-고양이 소리는 [BigSoundBank](https://bigsoundbank.com/)의 CC0 녹음입니다. 글꼴은 모두 SIL OFL 1.1입니다. [링크 페이지](src/home/fonts.LICENSE.txt), [게임](src/toon/letters.LICENSE.txt)
+고양이와 먹는 소리는 [BigSoundBank](https://bigsoundbank.com/)와 [OpenGameArt](https://opengameart.org/)의 CC0 녹음입니다. 글꼴은 모두 SIL OFL 1.1입니다. [링크 페이지](src/home/fonts.LICENSE.txt), [게임](src/toon/letters.LICENSE.txt)

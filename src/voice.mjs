@@ -5,6 +5,9 @@ import { muted } from './mute.mjs'
 // both sides, so it does not matter how much silence a decoder adds.
 const ROUND = [0.15, 0.15 + 6.0242]
 
+// Where each meal lies in its file, and how long it is.
+const BITES = { tuna: [0.08, 1.65], mackerel: [1.88, 0.85], churu: [2.88, 2.15] }
+
 export const load = (url) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(url))))
 export const decode = (ctx, data) =>
   new Promise((done, fail) => {
@@ -31,8 +34,8 @@ export function meow(ctx, buffer, at, { pitch = 1, loud = 1 } = {}) {
 export function createVoice(files, Audio = window.AudioContext || window.webkitAudioContext) {
   const wait = {}
   const sound = {}
-  let ctx, last, purring, rest
-  for (const name of ['meow', 'purr']) {
+  let ctx, last, eating, purring, rest
+  for (const name of ['meow', 'purr', 'eats']) {
     wait[name] = load(files[name])
     wait[name].catch(() => {})
   }
@@ -76,8 +79,24 @@ export function createVoice(files, Audio = window.AudioContext || window.webkitA
       if (!buffer || performance.now() - asked > 600) return
       // One mouth, one call.
       last?.setTargetAtTime(0, ctx.currentTime, 0.02)
+      eating?.setTargetAtTime(0, ctx.currentTime, 0.02)
       last = meow(ctx, buffer, ctx.currentTime + 0.01, { loud: 0.5, ...how })
       until(purring ? 3 : 1)
+    },
+    async eat(kind) {
+      if (!heard()) return
+      const asked = performance.now()
+      const buffer = await sound.eats
+      if (!buffer || performance.now() - asked > 300) return
+      const source = ctx.createBufferSource()
+      const gain = ctx.createGain()
+      source.buffer = buffer
+      gain.gain.value = 0.45
+      source.connect(gain).connect(ctx.destination)
+      source.start(0, ...BITES[kind])
+      source.onended = () => gain.disconnect()
+      eating = gain.gain
+      until(3)
     },
     // Purrs for this long. Asking again while it lasts goes on without a break.
     async purr(seconds) {

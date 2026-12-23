@@ -116,6 +116,7 @@ async function check(engine) {
       assert.deepEqual(await page.evaluate(() => ['tuna!!', 'got it!', 'churu~'].filter((word) => !window.heard.has(word))), [])
       const meows = (await sounds()).filter(([seconds, loop]) => !loop && seconds < 1)
       assert.ok(meows.length >= 3, 'Cheese asks for every treat')
+      assert.equal((await sounds()).filter(([seconds]) => seconds > 5 && seconds < 5.6).length, 3, 'and every meal has its own sound')
       await page.waitForFunction(() => !document.querySelector('.fx'))
       await page.waitForTimeout(1100)
       // The speaker silences Cheese, feeds nobody, and is remembered.
