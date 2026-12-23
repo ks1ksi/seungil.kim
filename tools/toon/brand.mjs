@@ -11,17 +11,55 @@ const browser = await chromium.launch({
 const bytes = (url) => Buffer.from(url.split(',')[1], 'base64')
 const model = await browser.newPage()
 await model.goto(new URL('model.html', import.meta.url).href)
-// Small sizes get a tighter crop and a heavier line, the maskable one a wider crop.
-await model.evaluate(`window.face=(ink,fov,ty)=>draw({...ledge(0,{yaw:1.17,hp:.02}),day:1,rim:[1,.95,.72],ro:[3.6,2.0,8.6],ta:[.36,ty,.04],fov,ink,out:.01,dot:9},1024,1024)
-window.bold=face(20,.096,1.42);window.fine=face(9,.118,1.33);window.wide=face(9,.140,1.43)
+// Tabs get the face alone with a heavier line, the maskable icon a wider crop.
+await model.evaluate(`window.face=(ink,fov,ty,tx=.36)=>draw({...ledge(0,{yaw:1.17,hp:.02}),day:1,rim:[1,.95,.72],ro:[3.6,2.0,8.6],ta:[tx,ty,.04],fov,ink,out:.01,dot:9},1024,1024)
+window.bold=face(24,.072,1.6,.30);window.fine=face(9,.118,1.33);window.wide=face(9,.140,1.36)
 window.icon=(size,{art=fine,radius=0}={})=>{const k=document.createElement('canvas');k.width=k.height=size;const c=k.getContext('2d');c.imageSmoothingQuality='high'
  if(radius){c.beginPath();c.roundRect(0,0,size,size,size*radius);c.clip()}
  c.fillStyle='#ffd33d';c.fillRect(0,0,size,size)
  let src=art;for(let n=512;n>=size*1.5;n/=2){const s=document.createElement('canvas');s.width=s.height=n;const d=s.getContext('2d');d.imageSmoothingQuality='high';d.drawImage(src,0,0,n,n);src=s}
  c.drawImage(src,0,0,size,size);return k.toDataURL()}`)
 const icon = async (size, options = '{}') => bytes(await model.evaluate(`icon(${size},${options})`))
+// Nothing survives being shrunk to 16 pixels, so these are placed one by one.
+const pixels = `
+ ..............
+.KK..........KK.
+.KOK........KOK.
+.KPOK......KOPK.
+.KPPOKKKKKKOPPK.
+.KOOODODDODOOOK.
+KOOOODOWWODOOOOK
+KOOOOOOWWOOOOOOK
+KOOGKOOWWOOGKOOK
+KOOKKOWWWWOKKOOK
+KOOKKWWWWWWKKOOK
+KPPWWWWNNWWWWPPK
+.KOWWWWKKWWWWOK.
+..KKWWWWWWWWKK..
+..RRKKKKKKKKRR..
+ .RRYRRRRRRYRR.`
+const paint = { '.': '#ffd33d', K: '#24103f', O: '#ff9f2e', D: '#e8611c', P: '#ff8fa8', W: '#fff6e4', G: '#ffffff', N: '#f0557c', R: '#e3203f', Y: '#ffd76a' }
+const tiny = async () =>
+  bytes(
+    await model.evaluate(
+      ([rows, paint]) => {
+        const k = document.createElement('canvas')
+        k.width = k.height = 16
+        const c = k.getContext('2d')
+        rows.forEach((row, y) =>
+          [...row].forEach((key, x) => {
+            if (!paint[key]) return
+            c.fillStyle = paint[key]
+            c.fillRect(x, y, 1, 1)
+          })
+        )
+        return k.toDataURL()
+      },
+      [pixels.slice(1).split('\n'), paint]
+    )
+  )
 const out = {
-  'favicon-16x16.png': await icon(16, '{art:bold,radius:.2}'),
+  'favicon-16x16.png': await tiny(),
   'favicon-32x32.png': await icon(32, '{art:bold,radius:.2}'),
   'assets/cheese.png': await icon(96, '{art:bold,radius:.2}'),
   'assets/cheese-touch.png': await icon(180),
@@ -55,7 +93,7 @@ await card.route('**/*', (route) => {
   return body ? route.fulfill({ body, contentType: type }) : route.abort()
 })
 await card.goto('http://card.test/')
-await card.addStyleTag({ content: '.home{--row:26px!important;--name:236px!important;--cat:560px!important}.home a *{display:none!important}.home p{font-size:29px!important}.cat{right:26px!important}' })
+await card.addStyleTag({ content: '.home{--row:26px!important;--name:222px!important;--cat:540px!important}.home a *{display:none!important}.home p{font-size:29px!important}.cat{right:-6px!important}.home header{padding-top:34px!important;gap:0!important}' })
 await card.evaluate(() => document.fonts.ready)
 await card.waitForTimeout(500)
 out['assets/rooftops.png'] = await card.screenshot()

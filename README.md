@@ -69,7 +69,7 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 - `src/toon/scene.mjs`가 하늘과 건물, 발판, 치즈와 컷인을 합성합니다. `src/toon/city.mjs`는 서울 배경과 옥상을, `src/toon/ink.mjs`는 외곽선과 망점, 글자를, `src/toon/flights.mjs`는 게이지까지 날아가는 별을 그립니다. `src/sound.mjs`가 소리를 맡습니다. 화면이 계속 끊기면 캔버스 해상도를 두 단계까지 낮춥니다.
 - 게임의 치즈와 비둘기 그림, 노래는 `static/assets/`에 있고 게임을 열 때 내려받습니다. 노래는 소리를 켤 때만 받습니다. 그림을 받지 못하면 `cheese-rush.js`에 든 작은 치즈로 게임이 계속됩니다.
 - `tools/toon/model.html`이 3D 모델이고 `node tools/toon/bake.mjs plaid flower props cut-plaid cut-flower inline`이 Chromium으로 그림을 굽습니다. `inline`을 구운 뒤에는 `tools/toon/first.py`로 `cheese-rush.js`에 넣을 크기로 줄입니다. 게임 글꼴은 `tools/toon/font.py`로 필요한 글자만 남긴 Black Han Sans(SIL OFL 1.1, `src/toon/letters.LICENSE.txt`)입니다.
-- `node tools/toon/home.mjs`가 링크 페이지의 앉은 치즈와 꼬리, 표정, 고개 방향을 굽습니다(약 3분). 뒤에 `moves`나 `looks`를 붙이면 그 부분만 굽습니다. `node tools/toon/brand.mjs`는 같은 치즈로 탭 아이콘과 홈 화면 아이콘, 공유 카드를 만듭니다. 두 명령 모두 실행한 뒤 다시 빌드합니다.
+- `node tools/toon/home.mjs`가 링크 페이지의 앉은 치즈와 꼬리, 표정, 고개 방향을 굽습니다(약 3분). 뒤에 `moves`나 `looks`를 붙이면 그 부분만 굽습니다. `node tools/toon/brand.mjs`는 같은 치즈로 탭 아이콘과 홈 화면 아이콘, 공유 카드를 만듭니다. 16픽셀 탭 아이콘은 줄이면 뭉개져서 한 점씩 따로 찍었습니다. 두 명령 모두 실행한 뒤 다시 빌드합니다.
 - 링크 페이지 글꼴은 Bagel Fat One과 Gabarito(SIL OFL 1.1, `src/home/fonts.LICENSE.txt`)이고 `tools/toon/font-home.py`로 필요한 글자만 남깁니다. 이름이나 링크 이름에 새 글자가 들어가면 다시 만듭니다.
 - `npm run build`는 소스를 묶고 `static/`의 공개 파일을 복사합니다. 생성한 `dist/`를 소스와 함께 커밋합니다.
 
