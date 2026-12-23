@@ -21,6 +21,12 @@ async function check(engine) {
       await page.addInitScript(() => {
         window.contexts = []
         window.sounds = []
+        window.notes = 0
+        const beep = OscillatorNode.prototype.start
+        OscillatorNode.prototype.start = function (...args) {
+          window.notes++
+          return beep.apply(this, args)
+        }
         const Real = window.AudioContext
         if (!Real) return
         window.AudioContext = class extends Real {
@@ -144,6 +150,11 @@ async function check(engine) {
       assert.ok((await speech.getAttribute('aria-hidden')) === 'true')
 
       // In through the cat, out by the button, Escape or the browser itself.
+      // On a slow line there is silence until the song is here, and no other tune.
+      await page.route('**/rooftop-rush.mp3*', async (route) => {
+        await new Promise((done) => setTimeout(done, 1200))
+        await route.continue()
+      })
       await press()
       await home.waitFor({ state: 'hidden' })
       assert.deepEqual(await state(), ['#cheese', true, false])
@@ -154,6 +165,7 @@ async function check(engine) {
       const music = (state) => page.waitForFunction((state) => window.contexts[1]?.state === state, state)
       await music('running')
       await page.waitForFunction(() => window.sounds.some(([seconds]) => seconds > 90))
+      assert.equal(await page.evaluate(() => window.notes), 0)
       assert.equal(await page.locator('.rk-sound').getAttribute('aria-pressed'), 'true')
       await page.keyboard.press('Space')
       assert.equal(await mode(), 'running')

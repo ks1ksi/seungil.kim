@@ -62,9 +62,8 @@ export function createSound(song, cry) {
     }
   }
   function schedule() {
-    // The song takes over once it has arrived. Offline, this tune plays on.
     track?.tick()
-    if (!ctx || track || !wanted || held || ctx.state !== 'running') return
+    if (!ctx || !alone || !wanted || held || ctx.state !== 'running') return
     next = Math.max(next, ctx.currentTime + 0.014)
     while (next < ctx.currentTime + 0.22) {
       const bar = Math.floor(beat / 8) % 8,
@@ -137,11 +136,15 @@ export function createSound(song, cry) {
       for (const [i, p] of [74, 78, 81, 86, 90].entries()) note(p, now + 0.07 * i, 0.5, 0.06)
     } else if (name === 'fall') note(64, now, 0.24, 0.056, 'triangle', -13)
   }
-  // Fetched only when somebody turns the sound on.
-  const fetchSound = (url, use) => url && load(url).then((data) => decode(ctx, data)).then(use).catch(() => {})
-  function fetchAll() {
-    fetchSound(cry, (buffer) => (real = buffer))
-    fetchSound(song, (buffer) => (track = createSong(ctx, buffer, fight ? 'boss' : 'intro')))
+  // Fetched when somebody goes in with the sound on. Without the song, and
+  // only then, the little tune above plays.
+  let files,
+    alone = !song
+  const fetchFiles = () => (files ??= [cry, song].map((url) => (url ? load(url) : Promise.reject(new Error('No sound')))))
+  function decodeAll() {
+    const [meowed, sung] = fetchFiles().map((file) => file.then((data) => decode(ctx, data)))
+    meowed.then((buffer) => (real = buffer)).catch(() => {})
+    sung.then((buffer) => (track = createSong(ctx, buffer, fight ? 'boss' : 'intro'))).catch(() => (alone = true))
   }
   function sync() {
     clearInterval(timer)
@@ -173,6 +176,10 @@ export function createSound(song, cry) {
       wanted = flag
       sync()
     },
+    // The download need not wait for a press.
+    ready() {
+      if (wanted) for (const file of fetchFiles()) file.catch(() => {})
+    },
     // Browsers allow sound only from a press on, so every press asks again.
     wake() {
       if (!wanted || held) return
@@ -186,7 +193,7 @@ export function createSound(song, cry) {
           out.frequency.value = 3200
           out.Q.value = 0.5
           out.connect(ctx.destination)
-          fetchAll()
+          decodeAll()
         } catch {
           return
         }

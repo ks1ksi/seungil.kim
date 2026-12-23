@@ -470,7 +470,10 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
         if (run.time || run.status !== 'ready') reset()
         action.focus({ preventScroll: true })
       }
-      if (value) setSound(!muted())
+      if (value) {
+        setSound(!muted())
+        sound.ready()
+      }
       visibility()
       // Whoever pressed the cat has already asked for this.
       if (value && navigator.userActivation?.hasBeenActive) listen()
