@@ -1,3 +1,5 @@
+import { muted } from './mute.mjs'
+
 // The voice of Cheese: one real meow and one real purr (see tools/cat.py).
 // Where the file of the purr goes round, in seconds. It has a spare edge on
 // both sides, so it does not matter how much silence a decoder adds.
@@ -40,14 +42,14 @@ export function createVoice(files, Audio = window.AudioContext || window.webkitA
     rest = setTimeout(() => ctx.suspend().catch(() => {}), seconds * 1000 + 2500)
   }
   const heard = () => {
-    if (!ctx || document.hidden) return false
+    if (!ctx || document.hidden || muted()) return false
     if (ctx.state !== 'running') ctx.resume().catch(() => {})
     return true
   }
   return {
     // Call this from a real press, or browsers will not allow any sound.
     wake() {
-      if (!Audio) return
+      if (!Audio || muted()) return
       if (!ctx) {
         try {
           ctx = new Audio()
@@ -62,6 +64,9 @@ export function createVoice(files, Audio = window.AudioContext || window.webkitA
       }
       heard()
       until(3)
+    },
+    hush() {
+      ctx?.suspend().catch(() => {})
     },
     async say(how) {
       if (!heard()) return
@@ -94,7 +99,7 @@ export function createVoice(files, Audio = window.AudioContext || window.webkitA
       }
       const { source, gain } = purring
       gain.gain.cancelScheduledValues(now)
-      gain.gain.setTargetAtTime(0.85, now, 0.12)
+      gain.gain.setTargetAtTime(0.42, now, 0.15)
       gain.gain.setTargetAtTime(0, now + seconds, 0.2)
       clearTimeout(purring.end)
       purring.end = setTimeout(() => {

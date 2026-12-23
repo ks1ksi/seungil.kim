@@ -5,7 +5,7 @@ import frames from './treats.json'
 const SIZE = 440
 const FULL = 880 // The width of Cheese at that scale.
 
-window.cheeseTreats = ({ home, url, cry, purr, say, perform, spot, look, lookAhead, glad, moving }) => {
+window.cheeseTreats = ({ home, url, cry, say, perform, spot, look, lookAhead, glad, moving }) => {
   const sheet = new Image()
   sheet.src = url
   const loaded = () => sheet.complete && sheet.naturalWidth > 0
@@ -123,7 +123,6 @@ window.cheeseTreats = ({ home, url, cry, purr, say, perform, spot, look, lookAhe
       at(1350, () => {
         perform(['dip0', 'dip1'], 150, 1650)
         say('nom nom', 1600)
-        purr(1.5)
         move(tin, 1500, (p) => tin.put(x + Math.sin(p * 31) * 3 * k, y, Math.sin(p * 31) * 3.5 * (1 - p * p)))
       })
       for (let i = 0; i < 7; i++)
@@ -171,7 +170,6 @@ window.cheeseTreats = ({ home, url, cry, purr, say, perform, spot, look, lookAhe
         lookAhead()
         perform(['chew', 'smile'], 120, 950)
         say('crunch!', 900)
-        purr(1)
       })
       at(2420, () => {
         clear()
@@ -199,7 +197,6 @@ window.cheeseTreats = ({ home, url, cry, purr, say, perform, spot, look, lookAhe
         lookAhead()
         perform(['lick0', 'lick1'], 170, 2050)
         say('churu~', 2000)
-        purr(2)
         move(tube, 2050, (p) => {
           tube.show('churu' + Math.min(4, Math.floor(p * 5)))
           // Pushed up a little with every squeeze.

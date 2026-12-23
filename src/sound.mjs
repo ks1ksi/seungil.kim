@@ -154,7 +154,7 @@ export function createSound(song, cry) {
         .catch(() => {})
       next = ctx.currentTime + 0.025
       timer = setInterval(schedule, 95)
-    } else if (ctx.state === 'running') ctx.suspend().catch(() => {})
+    } else ctx.suspend().catch(() => {})
   }
   return {
     effect,
@@ -166,10 +166,19 @@ export function createSound(song, cry) {
     get part() {
       return track?.now
     },
-    toggle() {
+    get wanted() {
+      return wanted
+    },
+    want(flag) {
+      wanted = flag
+      sync()
+    },
+    // Browsers allow sound only from a press on, so every press asks again.
+    wake() {
+      if (!wanted || held) return
       if (!ctx) {
         const Synth = window.AudioContext || window.webkitAudioContext
-        if (!Synth) return false
+        if (!Synth) return
         try {
           ctx = new Synth()
           out = ctx.createBiquadFilter()
@@ -179,12 +188,10 @@ export function createSound(song, cry) {
           out.connect(ctx.destination)
           fetchAll()
         } catch {
-          return false
+          return
         }
-      }
-      wanted = !wanted
+      } else if (ctx.state === 'running') return
       sync()
-      return wanted
     },
     hold(flag) {
       if (flag === held) return

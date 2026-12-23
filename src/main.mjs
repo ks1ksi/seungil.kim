@@ -4,6 +4,7 @@ import { Cadence } from './cadence.mjs'
 import { Scene } from './toon/scene.mjs'
 import { scarfIcon, starIcon } from './toon/ink.mjs'
 import { createSound } from './sound.mjs'
+import { muted, mute } from './mute.mjs'
 
 export function mount({ record, outfit, novice = false, onBest, onOutfit, onLearned = () => {}, onLeave }) {
   const root = document.getElementById('skyline-cat')
@@ -372,7 +373,19 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   home.addEventListener('click', leave)
   cheese.addEventListener('click', changeOutfit)
   scarf.addEventListener('click', changeOutfit)
-  speaker.addEventListener('click', () => speaker.setAttribute('aria-pressed', String(sound.toggle())))
+  function setSound(value) {
+    sound.want(value)
+    speaker.setAttribute('aria-pressed', String(value))
+  }
+  setSound(!muted())
+  speaker.addEventListener('click', () => {
+    mute(sound.wanted)
+    setSound(!muted())
+    sound.wake()
+  })
+  // On show, and not waiting behind the link page.
+  const listen = () => !quiet() && !root.closest('[hidden]') && sound.wake()
+  for (const name of ['pointerup', 'keydown', 'click']) window.addEventListener(name, listen, true)
   // A mouse click on a setting must not consume the next spacebar jump.
   // Deliberate keyboard focus still activates each native button normally.
   for (const button of [cheese, speaker, scarf, pause, home]) {
@@ -457,7 +470,10 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
         if (run.time || run.status !== 'ready') reset()
         action.focus({ preventScroll: true })
       }
+      if (value) setSound(!muted())
       visibility()
+      // Whoever pressed the cat has already asked for this.
+      if (value && navigator.userActivation?.hasBeenActive) listen()
     },
   }
 }

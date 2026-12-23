@@ -109,12 +109,12 @@ async function inputs(engine) {
 
     // A setting clicked with the mouse leaves Space to the jump.
     await el('.rk-sound').click()
-    assert.equal(await el('.rk-sound').getAttribute('aria-pressed'), 'true')
+    assert.equal(await el('.rk-sound').getAttribute('aria-pressed'), 'false')
     await page.keyboard.press('p')
     assert.equal(await mode(), 'paused')
     await page.keyboard.press('Space')
     assert.equal(await mode(), 'running')
-    assert.equal(await el('.rk-sound').getAttribute('aria-pressed'), 'true')
+    assert.equal(await el('.rk-sound').getAttribute('aria-pressed'), 'false')
 
     // Holding Enter is a single press.
     await page.keyboard.press('Escape')

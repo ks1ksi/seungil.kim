@@ -19,14 +19,14 @@ async function check(engine) {
       page.on('request', (r) => asked.push(r.url()))
       // Every sound that starts, as [seconds, whether it goes round].
       await page.addInitScript(() => {
-        window.contexts = 0
+        window.contexts = []
         window.sounds = []
         const Real = window.AudioContext
         if (!Real) return
         window.AudioContext = class extends Real {
           constructor(...args) {
             super(...args)
-            window.contexts++
+            window.contexts.push(this)
           }
         }
         const start = AudioBufferSourceNode.prototype.start
@@ -84,7 +84,7 @@ async function check(engine) {
           button.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }))
         }, [x, y, phone])
       }
-      assert.equal(await page.evaluate(() => window.contexts), 0, 'silent until touched')
+      assert.equal(await page.evaluate(() => window.contexts.length), 0, 'silent until touched')
       await stroke()
       await says('purr~')
       const sounds = () => page.evaluate(() => window.sounds)
@@ -112,6 +112,25 @@ async function check(engine) {
       assert.ok(meows.length >= 3, 'Cheese asks for every treat')
       await page.waitForFunction(() => !document.querySelector('.fx'))
       await page.waitForTimeout(1100)
+      // The speaker silences Cheese, feeds nobody, and is remembered.
+      const speaker = page.locator('.home .sound')
+      const loud = () => speaker.getAttribute('aria-pressed')
+      const flip = () => (phone ? speaker.tap() : speaker.click())
+      assert.equal(await loud(), 'true')
+      await flip()
+      assert.equal(await loud(), 'false')
+      assert.equal(await page.evaluate(() => localStorage['cheese-sound-v1']), 'off')
+      const before = (await sounds()).length
+      await page.waitForTimeout(500)
+      assert.equal(await page.locator('.fx').count(), 0)
+      await (phone ? page.touchscreen.tap(...spot) : page.mouse.click(...spot))
+      await page.waitForTimeout(900)
+      assert.equal((await sounds()).length, before, 'muted')
+      await flip()
+      assert.equal(await loud(), 'true')
+      await page.waitForFunction((n) => window.sounds.length > n, before)
+      await page.waitForFunction(() => !document.querySelector('.fx'))
+      await page.waitForTimeout(1300)
       const picture = await page.locator('.cat').boundingBox()
       const tail = [picture.x + picture.width * 0.17, picture.y + picture.height * 0.74]
       if (!phone) {
@@ -131,6 +150,11 @@ async function check(engine) {
       const mode = () => page.locator('#skyline-cat').getAttribute('data-mode')
       assert.equal(await mode(), 'ready')
       assert.equal(await page.evaluate(() => document.activeElement.className), 'rk-action')
+      // Its music starts by itself, and stops at the way out.
+      const music = (state) => page.waitForFunction((state) => window.contexts[1]?.state === state, state)
+      await music('running')
+      await page.waitForFunction(() => window.sounds.some(([seconds]) => seconds > 90))
+      assert.equal(await page.locator('.rk-sound').getAttribute('aria-pressed'), 'true')
       await page.keyboard.press('Space')
       assert.equal(await mode(), 'running')
       await page.keyboard.press('Escape')
@@ -145,6 +169,7 @@ async function check(engine) {
       assert.equal(await mode(), 'running')
       await page.goBack()
       await closed()
+      await music('suspended')
       // The game stops and no longer listens for keys behind the links.
       assert.equal(await mode(), 'paused')
       await page.keyboard.press('r')
@@ -152,8 +177,13 @@ async function check(engine) {
       await page.keyboard.press('Enter')
       await home.waitFor({ state: 'hidden' })
       assert.equal(await mode(), 'ready')
+      await music('running')
+      // Turned off in one place, it is off in the other, and stays off.
+      await page.locator('.rk-sound').click()
+      await music('suspended')
       await page.locator('.rk-home').click()
       await closed()
+      assert.equal(await loud(), 'false')
       assert.deepEqual(await state(), ['', false, true])
       assert.equal(asked.filter((u) => /cheese-rush/.test(u)).length, 1)
 

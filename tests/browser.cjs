@@ -51,9 +51,13 @@ async function course(engine, phone, jumps) {
     await touch('.rk-scarf')
     assert.equal(await el('#skyline-cat').getAttribute('data-scarf'), 'flower')
     assert.equal(await page.evaluate(() => localStorage['seoul-rooftops-cheese-scarf-v1']), 'flower')
+    // Sound is on from the start, and can be turned off.
+    const loud = () => el('.rk-sound').getAttribute('aria-pressed')
+    assert.equal(await loud(), 'true')
     await touch('.rk-sound')
-    assert.equal(await el('.rk-sound').getAttribute('aria-pressed'), 'true')
+    assert.equal(await loud(), 'false')
     await touch('.rk-sound')
+    assert.equal(await loud(), 'true')
     await touch('.rk-action')
     assert.equal(await mode(), 'running')
     let ms = 0

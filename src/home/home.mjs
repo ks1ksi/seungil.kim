@@ -1,4 +1,5 @@
 import frames from './frames.json'
+import { muted, mute } from '../mute.mjs'
 
 const home = document.querySelector('.home')
 const cat = home.querySelector('.cat')
@@ -255,7 +256,6 @@ const hands = {
   home,
   url: files.treats,
   cry: (how) => voice?.say(how),
-  purr: (seconds) => voice?.purr(seconds),
   say,
   perform,
   spot,
@@ -268,8 +268,9 @@ const hands = {
     busy = now()
     const full = meals % 6 === 0
     say(full ? 'full!' : text, full ? 1800 : 1000)
-    if (full) voice?.purr(1.6)
-    else if (text === 'more?') voice?.say({ pitch: 1.08 })
+    // Content, and only now: nobody purrs with a full mouth.
+    voice?.purr(full ? 2.4 : 1.5)
+    if (text === 'more?' && !full) voice?.say({ pitch: 1.08 })
     perform(['smile'], full ? 1500 : 900)
     if (full) setTimeout(() => now() > act.until && (busy = now() - 1e6), 1700)
   },
@@ -277,7 +278,7 @@ const hands = {
 // Fetches the pictures of the treats and the voice, once the page itself has settled.
 function stock() {
   serve ??= window.cheeseTreats?.(hands)
-  call()
+  if (!muted()) call()
 }
 function feed(x, y) {
   stir(true)
@@ -285,7 +286,7 @@ function feed(x, y) {
   serve?.(x, y)
 }
 header.addEventListener('click', (e) => {
-  if (button.contains(e.target) || onTail || !ready() || String(window.getSelection())) return
+  if (button.contains(e.target) || speaker.contains(e.target) || onTail || !ready() || String(window.getSelection())) return
   feed(e.clientX, e.clientY)
 })
 
@@ -293,11 +294,24 @@ header.addEventListener('click', (e) => {
 // press for the browser when it lifts, a mouse when it goes down.
 const call = () => (voice ??= window.cheeseVoice?.(files))
 function hear(e) {
-  if (home.hidden || !(onTail || header.contains(e.target))) return
+  if (muted() || home.hidden || !(onTail || header.contains(e.target))) return
   call()
   voice?.wake()
 }
 for (const name of ['pointerup', 'keydown']) window.addEventListener(name, hear, true)
+
+const speaker = home.querySelector('.sound')
+const showSound = () => speaker.setAttribute('aria-pressed', String(!muted()))
+speaker.hidden = !(window.AudioContext || window.webkitAudioContext)
+showSound()
+speaker.addEventListener('click', () => {
+  mute(!muted())
+  showSound()
+  if (muted()) return voice?.hush()
+  call()
+  voice?.wake()
+  voice?.say()
+})
 
 document.addEventListener('visibilitychange', () => {
   busy = now()
@@ -397,6 +411,7 @@ async function close() {
   opened = false
   busy = now()
   window.cheeseRush?.show(false)
+  showSound()
   home.hidden = false
   theme.content = '#ffd33d'
   smile(false)
