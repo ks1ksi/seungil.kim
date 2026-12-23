@@ -58,7 +58,7 @@ test('static profile, social card and public links stay in sync', () => {
   // The page is about the links. The game stays out of it until it is asked for.
   assert.doesNotMatch(html, /\brk-|PLAY|Cheese Rush/)
   const later = JSON.parse(html.match(/data-files='([^']+)'/)[1])
-  assert.deepEqual(Object.keys(later).sort(), ['game', 'live', 'looks', 'moves'])
+  assert.deepEqual(Object.keys(later).sort(), ['game', 'live', 'looks', 'moves', 'treats'])
   for (const url of Object.values(later)) {
     assert.match(url, /^assets\/[\w-]+\.(?:webp|js)\?v=[0-9a-f]{12}$/)
     assert.ok(output.has(url.split('?')[0]), url)
@@ -105,6 +105,9 @@ test('every picture of Cheese lies where its sheet has it', () => {
     return [(bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1]
   }
   const frames = JSON.parse(readFileSync('src/home/frames.json', 'utf8'))
+  const treats = JSON.parse(readFileSync('src/home/treats.json', 'utf8'))
+  const [wide, high] = size('cheese-treats.webp')
+  for (const [name, [x, y, w, h]] of Object.entries(treats)) assert.ok(w > 0 && h > 0 && x + w <= wide && y + h <= high, name)
   for (const [sheet, mine] of [
     ['cheese-looks.webp', (name) => /^g\d/.test(name)],
     ['cheese-moves.webp', (name) => !/^g\d/.test(name)],

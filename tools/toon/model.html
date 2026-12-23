@@ -57,7 +57,53 @@ vec2 paw(vec3 p){// giant paw, pads to -x... faces +x
  vec2 r=vec2(d,31.);
  float pd=ell(p-vec3(.42,-.12,0),vec3(.17,.24,.33));pd=sm(pd,ell(q-vec3(.38,-.24,.2),vec3(.17,.17,.17)),.1);
  pd=min(pd,ell(q-vec3(.38,.5,.2),vec3(.12,.15,.115)));pd=min(pd,ell(q-vec3(.35,.24,.56),vec3(.13,.14,.105)));return mn(r,vec2(pd,32.));}
-vec2 map(vec3 p){return who==0?cat(p):who==1?bird(p):who==2?coin(p):paw(p);}
+// ---- What Cheese eats. HM turns it. flap bends the fish and empties the stick.
+// 4 tin, 5 open, 6 empty, 7 lid, 8 mackerel, 9 bone, 10 churu, 11 chunk,
+// 12 cream, 13 golden fish, 14 fish scale, 15 heart
+vec3 loc(vec3 p){p=HM*p;if(who==8||who==9)p*=1.22;if(who==15)p*=1.7;if(who==11)p*=.75;if(who==8||who==13)p.y-=flap*(p.x*p.x*.62-.09);return p;}
+float bx(vec2 q,vec2 b){vec2 d=abs(q)-b;return length(max(d,0.))+min(max(d.x,d.y),0.);}
+vec2 tin(vec3 p){float r=length(p.xz);
+ if(who==7){p.y-=.5*p.x*p.x;vec2 l=vec2(bx(vec2(r,p.y),vec2(.35,.004))-.014,42.);l=mn(l,vec2(length(vec2(r-.35,p.y))-.026,42.));
+  vec3 q=p-vec3(.0,.05,.10);return mn(l,vec2(length(vec2(length(q.xz*vec2(1.15,.85))-.115,q.y))-.03,49.));}
+ float d=bx(vec2(r,p.y),vec2(.40,.19))-.012;vec2 o;
+ if(who==4){d=max(d,-bx(vec2(r,abs(p.y)-.215),vec2(.35,.045)));o=vec2(d,41.);
+  vec3 q=p-vec3(0,.20,.10);q.y-=q.z*.12;o=mn(o,vec2(length(vec2(length(q.xz*vec2(1.15,.85))-.115,q.y))-.03,49.));o=mn(o,vec2(ell(p-vec3(0,.19,-.03),vec3(.07,.035,.06)),49.));}
+ else{d=max(d,-bx(vec2(r,p.y-.2),vec2(.355,.32)));o=vec2(d,41.);
+  if(who==5){float k=ell(p-vec3(0,.10,0),vec3(.35,.13,.35));
+   for(int i=0;i<6;i++){float a=float(i)*1.047+.3;k=sm(k,ell(p-vec3(.2*cos(a),.185+.02*sin(a*3.),.2*sin(a)),vec3(.14,.075,.105)),.03);}
+   k=sm(k,ell(p-vec3(.02,.25,-.02),vec3(.15,.075,.12)),.025);o=mn(o,vec2(k,43.));}}
+ return mn(o,vec2(length(vec2(r-.405,abs(p.y)-.195))-.03,42.));}
+vec2 fish(vec3 p){vec3 q=vec3(p.xy,abs(p.z));bool g=who==13;
+ float d=g?ell(p-vec3(-.06,0,0),vec3(.47,.29,.2)):ell(p,vec3(.56,.18,.135));
+ d=sm(d,ell(p-(g?vec3(-.36,-.01,0):vec3(-.38,-.01,0)),g?vec3(.2,.19,.15):vec3(.25,.135,.115)),.08);
+ d=sm(d,cap(p,vec3(.3,0,0),vec3(.58,0,0),g?.1:.075,.045),.06);
+ float tl=1e3;for(int i=0;i<2;i++){float k=i==0?1.:-1.;vec3 f=p-vec3(g?.62:.68,k*(g?.13:.11),0);float a=k*(g?.75:.85);f.xy=mat2(cos(a),-sin(a),sin(a),cos(a))*f.xy;tl=min(tl,ell(f,g?vec3(.21,.095,.045):vec3(.2,.062,.035)));}
+ d=sm(d,tl,.05);
+ vec3 u=p-vec3(g?-.02:.02,g?.28:.17,0);u.y+=u.x*.35;d=sm(d,ell(u,g?vec3(.2,.1,.035):vec3(.13,.07,.03)),.03);
+ if(!g){u=p-vec3(.33,.10,0);u.y+=u.x*.4;d=sm(d,ell(u,vec3(.09,.05,.03)),.03);u=p-vec3(.3,-.11,0);u.y-=u.x*.4;d=sm(d,ell(u,vec3(.1,.05,.03)),.03);}
+ vec3 w=q-vec3(-.12,-.05,g?.2:.13);w.xy=mat2(.88,-.47,.47,.88)*w.xy;w.z-=w.x*.35;
+ return mn(vec2(d,47.),vec2(ell(w,vec3(.12,.05,.028)),48.));}
+vec2 bone(vec3 p){float d=cap(p,vec3(-.2,0,0),vec3(.52,0,0),.036,.03);
+ for(int i=0;i<4;i++){float x=-.04+.135*float(i),l=.2-.032*float(i);vec3 q=vec3(p.x,abs(p.y),p.z);d=sm(d,cap(q,vec3(x,0,0),vec3(x+.05,l,0),.03,.036),.03);}
+ vec3 q=vec3(p.x,abs(p.y),p.z);d=sm(d,cap(q,vec3(.5,0,0),vec3(.68,.15,0),.034,.045),.04);
+ float h=ell(p-vec3(-.36,.0,0),vec3(.2,.165,.11));h=sm(h,ell(q-vec3(-.24,.09,0),vec3(.1,.08,.08)),.05);
+ return vec2(sm(d,h,.05),8.);}
+vec2 stick(vec3 p){p.y*=.92;float s=flap,yb=-.66+s*.92,zig=.022*abs(fract(p.x*13.+.5)-.5)*2.;
+ float th=.008+.085*smoothstep(0.,.3,.60-p.y)*smoothstep(0.,.3-.12*s,p.y-yb-.02);
+ float w=.132+.018*smoothstep(.46,.62,p.y)+.018*(1.-smoothstep(yb,yb+.2,p.y))*(1.-s);
+ float x=p.x/w;float d=max(abs(p.x)-w,(abs(p.z)-th*sqrt(max(1.-x*x,0.))-.006)*.75);
+ d=max(d,max(p.y-.66+zig,yb-p.y+(s<.01?zig:0.)))*.62-.006;vec2 o=vec2(d,44.);
+ if(s>.01){vec2 k=vec2(abs(p.x)-w-.012,length(p.yz-vec2(yb,.02))-(.05+.055*s));o=mn(o,vec2(length(max(k,0.))+min(max(k.x,k.y),0.)-.012,44.));}
+ if(s<.97){float m=1.-.35*s;float c=ell(p-vec3(-.01,.69,0),vec3(.1,.1,.08)*m);c=sm(c,ell(p-vec3(.02,.775,.0),vec3(.07,.06,.055)*m),.05);c=sm(c,ell(p-vec3(-.065,.67,.035),vec3(.07,.06,.055)*m),.03);
+  c=sm(c,cap(p,vec3(.06,.68,.045),vec3(.07,.56-.03*s,.075),.036*m,.042*m),.03);o=mn(o,vec2(c,45.));}
+ return o;}
+float hrt(vec2 p){p.x=abs(p.x);if(p.y+p.x>1.)return length(p-vec2(.25,.75))-.35355;vec2 a=p-vec2(0,1),b=p-.5*max(p.x+p.y,0.);return sqrt(min(dot(a,a),dot(b,b)))*sign(p.x-p.y);}
+vec2 food(vec3 p){p=loc(p);if(who<8)return tin(p);if(who==8||who==13)return fish(p)*vec2(who==8?.7:.85,1.);if(who==9)return bone(p)*vec2(.82,1.);if(who==10)return stick(p);
+ if(who==11){float k=ell(p,vec3(.075,.045,.05));return vec2(1.3*sm(k,ell(p-vec3(.03,.025,.02),vec3(.045,.035,.04)),.02),43.);}
+ if(who==12)return vec2(sm(length(p)-.045,cap(p,vec3(0),vec3(-.015,.075,0),.03,.006),.03),45.);
+ if(who==14)return vec2(ell(p,vec3(.05,.05,.018)),47.);
+ float d=hrt(p.xy/.25+vec2(0,.55))*.25-.012;float t=.13*smoothstep(.05,-.12,d)+.012;vec2 w=vec2(d,abs(p.z)-t);return vec2((min(max(w.x,w.y),0.)+length(max(w,0.))-.018)*.4,46.);}
+vec2 map(vec3 p){return who==0?cat(p):who==1?bird(p):who==2?coin(p):who==3?paw(p):food(p);}
 vec3 nor(vec3 p){vec2 e=vec2(.0012,-.0012);return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);}
 const vec3 INK=vec3(.13,.07,.2),OR=vec3(1.,.63,.2),DK=vec3(.93,.40,.13),WH=vec3(1.,.965,.90),PK=vec3(1.,.55,.60);
 float band(float x,float w){return smoothstep(w+.02,w,abs(x));}
@@ -80,6 +126,45 @@ void eye(inout vec3 c,vec2 e,float sd,float m,inout float flat_){ // e: x outwar
  }
  else{float y=q.y+.0+(.05-q.x*q.x*4.);if(abs(q.x)<.13&&abs(y)<.024){c=INK;flat_=1.;}}
 }
+// A little fish for the labels.
+float logo(vec2 q){float b=length(q/vec2(.105,.058))-1.;if(q.x>.075&&q.x<.165&&abs(q.y)<(q.x-.06)*.62)b=-1.;return b;}
+// The label says 츄~르, from top to bottom.
+float seg(vec2 p,float a,float b,float c,float d){vec2 q=p-vec2(a,b),e=vec2(c-a,d-b);return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.));}
+float word(vec2 p){const float k=.205;vec2 q=(p-vec2(0,.145))/k;
+ float d=min(seg(q,0.,.5,0.,.42),min(seg(q,-.3,.3,.3,.3),min(seg(q,0.,.28,-.3,.03),seg(q,.03,.2,.3,.03))));
+ d=min(d,min(seg(q,-.44,-.14,.44,-.14),min(seg(q,-.17,-.14,-.17,-.45),seg(q,.17,-.14,.17,-.45))));
+ vec2 u=(p-vec2(0,-.022))/k;d=min(d,length(vec2(u.x-.13*sin(u.y*15.),max(abs(u.y)-.21,0.)))*.72);
+ q=(p-vec2(0,-.2))/k;d=min(d,min(seg(q,-.3,.45,.3,.45),min(seg(q,.3,.45,.3,.2),min(seg(q,.3,.2,-.3,.2),min(seg(q,-.3,.2,-.3,-.06),seg(q,-.3,-.06,.32,-.06))))));
+ return min(d,seg(q,-.44,-.36,.44,-.36))*k;}
+vec3 dish(vec3 p,float id,vec3 n,inout float fl){p=loc(p);vec3 m=HM*n;
+ if(id>48.5)return vec3(1.,.80,.30);
+ if(id<9.)return length((p.xy-vec2(-.40,.03))/vec2(.042,.05))<1.?INK*1.4:WH;
+ if(id<41.5){if(length(p.xz)<.375){float r=length(p.xz);if(who==4)return abs(r-.27)<.012?vec3(.55,.62,.8):vec3(.84,.89,.98);return who==5?vec3(.62,.67,.84):p.y<-.1?vec3(.66,.71,.87):vec3(.76,.81,.95);}
+  float a=atan(p.x,p.z);a=(fract(a/2.0944+.5)-.5)*2.0944;vec2 q=vec2(a*.41,p.y);vec3 c=vec3(.16,.42,.90);
+  float wv=.105+.012*sin(a*12.);if(abs(q.y)<wv)c=vec3(1.,.84,.25);if(logo(q*vec2(.86,.86))<0.)c=vec3(.13,.24,.55);if(length(q-vec2(-.07,.014))<.011)c=vec3(1);return c;}
+ if(id<42.5)return vec3(.86,.90,.98);
+ if(id<43.5){float g=fract(dot(p,vec3(5.,3.,7.))+.25*sin(p.x*22.));return g<.2?vec3(.96,.50,.45):vec3(1.,.68,.58);}
+ if(id<44.5){p.y*=.92;const vec3 RD=vec3(.96,.20,.22),YL=vec3(1.,.83,.27);float y=p.y;
+  if(flap>.01&&length(p.yz-vec2(-.66+flap*.92,.02))<.08+.05*flap)return abs(p.x)<.085?RD:WH;
+  vec3 c=WH;if(y<.50&&y>-.51)c=y>.265+.9*p.x*p.x?YL:y<-.345-.9*p.x*p.x?WH:RD;
+  // Cheese looks out from the top, over two big letters and a tuna.
+  vec2 q=vec2(p.x,y-.375);vec2 a=vec2(abs(q.x),q.y);
+  float hd=min(length(q/vec2(.082,.066))-1.,a.y>.02&&a.y<.098&&abs(a.x-.052)<(.1-a.y)*.42?-1.:1.);if(hd<.18||a.y>.02&&a.y<.112&&abs(a.x-.052)<(.1-a.y)*.42+.012)c=INK;if(hd<0.){c=OR;if(length((q-vec2(0,-.03))/vec2(.055,.036))<1.)c=WH;if(a.x<.009&&q.y>.026)c=DK;}
+  if(length((a-vec2(.036,-.002))/vec2(.012,.016))<1.)c=INK;if(length((q-vec2(0,-.022))/vec2(.011,.007))<1.)c=PK;
+  float w=word(vec2(p.x,y));if(w<.027)c=vec3(.62,.05,.16);if(w<.0135)c=vec3(1);
+  if(logo(vec2(p.x+.02,y+.425)*1.08)<0.)c=vec3(.13,.42,.72);if(length(vec2(p.x+.083,y+.413))<.009)c=vec3(1);
+  if(y<-.545&&abs(fract(p.x*15.)-.5)<.13&&abs(p.x)<.13)c=INK*1.7;if(abs(y+.522)<.007||abs(y-.545)<.007)c=INK*1.7;return c;}
+ if(id<45.5)return vec3(1.,.80,.56);
+ if(id<46.5)return vec3(1.,.33,.50);
+ bool g=who==13;if(who==14)return vec3(.45,.86,.86);
+ vec3 c;
+ if(g){c=vec3(1.,.74,.16);if(p.y<-.10)c=vec3(1.,.93,.66);if(p.x>.5||p.y>.27||id>47.5)c=vec3(1.,.50,.16);if(id<47.5&&p.x>-.16&&p.x<.4&&abs(p.y)<.19&&length(vec2(fract(p.x*7.+.5*floor(p.y*9.))-.5,fract(p.y*9.)-.62)*vec2(1.,1.1))>.52)c=vec3(1.,.58,.12);}
+ else{c=vec3(.13,.53,.62);if(p.y>.025&&p.x>-.24&&p.x<.5&&abs(fract((p.x+.035*sin(p.y*34.))*8.2)-.5)<.17)c=vec3(.08,.26,.42);if(p.y<.02)c=vec3(.55,.86,.86);if(p.y<-.012)c=vec3(.95,.98,1.);if(p.x>.56)c=vec3(.10,.42,.54);if(id>47.5)c=vec3(.20,.62,.68);}
+ if(id<47.5){vec2 e=p.xy-(g?vec2(-.36,.055):vec2(-.42,.035));float k=g?1.25:1.;float l=length(e/k);
+  float ga=length((p.xy-vec2(-.50,-.01))/vec2(1.,1.25));if(abs(ga-(g?.29:.245))<.011&&p.x>-.4&&abs(p.y)<(g?.16:.12)){c=INK;fl=1.;}
+  if(l<.066){c=INK;fl=1.;}if(l<.05)c=vec3(1.,.97,.88);if(length(e/k-vec2(-.006,0.))<.034)c=INK;if(length(e/k-vec2(-.018,.016))<.013)c=vec3(1);
+  vec2 q=p.xy-(g?vec2(-.52,-.075):vec2(-.58,-.05));if(abs(q.y+q.x*.25)<.009&&q.x<.085){c=INK;fl=1.;}}
+ return c;}
 vec3 alb(vec3 p,float id,vec3 n,inout float fl){
  if(who==0){
   if(id<1.5){vec3 c=OR;vec3 ax=normalize(chest-hip);float u=dot(p-hip,ax);float up=p.y-mix(hip.y,chest.y,clamp(u/length(chest-hip),0.,1.));
@@ -129,6 +214,7 @@ vec3 alb(vec3 p,float id,vec3 n,inout float fl){
   if(id<12.5)return vec3(1.,.55,.25);if(id<13.5)return vec3(1.,.95,.92);
   if(id<14.5){vec3 c=vec3(.42,.47,.68);float a=abs(p.z);if(p.x>.55&&p.x<.68||p.x>.82&&p.x<.93)c=INK*1.6;return c;}
   vec3 h=p-vec3(-.55,1.92,0)-vec3(-.66,-.22,.03);vec3 c=vec3(.35,.82,.95);if(h.y<-.05)c=vec3(.92,.98,1.);if(length(vec2(h.x+.24,h.y-.09))<.05){c=INK;fl=1.;}return c;}
+ if(who>3)return dish(p,id,n,fl);
  if(who==2)return vec3(1.,.82,.22);
  return id<31.5?(p.x<-.75?OR:WH):vec3(1.,.5,.58);}
 void main(){vec2 uv=(2.*gl_FragCoord.xy-R)/R.y;vec3 f=normalize(ta-ro),r=normalize(cross(f,vec3(0,1,0))),u=cross(r,f);vec3 rd=normalize(f+fov*(uv.x*r+uv.y*u));
@@ -143,7 +229,7 @@ void main(){vec2 uv=(2.*gl_FragCoord.xy-R)/R.y;vec3 f=normalize(ta-ro),r=normali
  vec3 dk=c*vec3(.72,.50,.70)+vec3(.02,.0,.07);if(fl>.5)shade=1.;
  vec3 o=mix(dk,c,shade);
  float fr=1.-max(dot(n,-rd),0.);if(fl<.5){if(fr>.62&&dot(n,normalize(vec3(-.75,.35,-.35)))>.15)o=mix(o,rim,.85);
- float sp=max(dot(n,normalize(sun-rd)),0.);if((id>20.&&id<22.||id>2.5&&id<(day>.5?3.5:4.5)||id>31.5)&&sp>.965)o=vec3(1);}
+ float sp=max(dot(n,normalize(sun-rd)),0.);if((id>20.&&id<22.||id>2.5&&id<(day>.5?3.5:4.5)||id>31.5)&&(id<40.||id>41.5&&id<43.5||id>44.5)&&sp>(who>3?.984:.965))o=vec3(1);}
  if(who==2&&abs(n.z)<.4&&fl<.5)o*=vec3(1.,.72,.55);
  o0=vec4(o,1);o1=vec4(n,t+(floor(id)*.0));o1.w=t;o0.a=fl>.5?.5:1.;if(id>4.5&&id<5.5)o0.a=.45;}
 </script><script id=ps type=x>#version 300 es
@@ -197,5 +283,12 @@ function ledge(k=0,o={}){const p=sit(0,o);
  for(let i=0;i<5;i++){turn+=bend[i];at=V.add(at,[-.27*Math.cos(turn),-.27*Math.sin(turn),near[i]]);p.T.push(at)}
  const kn=[p.NK[0]+.08,p.NK[1]-.06,.37];p.S=ropes(kn,V.nrm([-.24,-.95,.10]),6,.50,0,0,0);p.S2=ropes(kn,V.nrm([.20,-.97,.10]),6,.40,0,0,0);return p}
 const camHome={ro:[3.6,1.9,8.6],ta:[-.02,.72,0],fov:.2};
+// Things to eat stand in front of the same camera, at the same scale, so that
+// light, dots and ink match Cheese. Roll is on the screen, tip towards it.
+function turned(roll=0,tip=0,spin=0){const g=[3.62,0,8.6],l=Math.hypot(...g),F=V.mul(g,1/l),X=[F[2],0,-F[0]],Y=[0,1,0];const{cos:k,sin:s}=Math;
+ const axis=([x,y,z])=>{[x,z]=[x*k(spin)+z*s(spin),z*k(spin)-x*s(spin)];[y,z]=[y*k(tip)-z*s(tip),z*k(tip)+y*s(tip)];[x,y]=[x*k(roll)-y*s(roll),y*k(roll)+x*s(roll)];return V.add(V.add(V.mul(X,x),V.mul(Y,y)),V.mul(F,z))};
+ return[axis([1,0,0]),axis([0,1,0]),axis([0,0,1])]}
+const camFood=(w,h)=>({ro:[3.62,1.18,8.6],ta:[0,0,0],fov:.2*h/930});
+const food=(who,turn,w,h,o={})=>draw({...camFood(w,h),who,HM:turned(...turn),day:1,rim:[1,.95,.72],ink:4,out:.01,dot:8,...o},w,h);
 const camRun={ro:[3.6,2.0,8.6],ta:[.12,1.0,0],fov:.182};
 </script>

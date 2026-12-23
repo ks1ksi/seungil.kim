@@ -241,6 +241,10 @@ export class Scene {
     c.fillStyle = kind === 'fish' ? '#ffe95c66' : '#ff9ac066'
     star(c, 0, 0, 15, 0.72, 10, t)
     c.fill()
+    // The fish wags, and the stick turns to show both of its edges.
+    const step = [0, 1, 2, 3, 2, 1][Math.floor((((t * 9 + seed) % 6) + 6) % 6)]
+    const shown = kind === 'fish' ? this.prop('fish' + [0, 1, 2, 1][Math.floor((((t * 11 + seed) % 4) + 4) % 4)], 0, 0, 0.25, 75, 65) : this.prop('churu' + step, 0, 0, 0.25, 65, 75)
+    if (shown) return c.restore()
     c.beginPath()
     if (kind === 'fish') {
       c.moveTo(-10, 0)

@@ -145,6 +145,10 @@ body {
   stroke-linejoin: round;
   filter: drop-shadow(1.5px 0 #fff) drop-shadow(-1.5px 0 #fff) drop-shadow(0 1.5px #fff) drop-shadow(0 -1.5px #fff);
 }
+/* Drawn with the ink of Cheese, so there is no sticker edge. */
+.home .pic {
+  filter: none;
+}
 .home a {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto 16px;

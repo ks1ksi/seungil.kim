@@ -115,7 +115,7 @@ function live() {
   clearTimeout(timer)
   if (home.hidden || document.hidden) return
   const t = now()
-  tick++
+  if (++tick === 36) stock()
   for (const i of [0, 1]) at[i] += Math.sign(goal[i] - at[i])
   // A slow sway, slower still asleep, and a quick swish when it is touched.
   phase += t < flicking ? 0.95 : dozing ? 0.03 : 0.077
@@ -148,6 +148,8 @@ const shapes = {
   z: '<path fill="none" stroke-width="4" stroke-linecap="round" d="M6 5H18L6 19H18"/>',
 }
 function sprite(kind, size) {
+  const heart = kind === 'heart' && serve?.heart(size / 24)
+  if (heart) return heart
   const holder = document.createElement('div')
   holder.innerHTML = '<svg class="fx" viewBox="0 0 24 24" aria-hidden="true">' + shapes[kind] + '</svg>'
   const svg = holder.firstChild
@@ -248,10 +250,10 @@ const header = home.querySelector('header')
 // The menu comes with the live Cheese. Until then nothing can be served.
 let serve
 const hands = {
-  shape: Object.assign(sprite, { all: shapes }),
+  home,
+  url: files.treats,
   say,
   perform,
-  puff,
   spot,
   look,
   lookAhead,
@@ -266,9 +268,13 @@ const hands = {
     if (full) setTimeout(() => now() > act.until && (busy = now() - 1e6), 1700)
   },
 }
+// Fetches the pictures of the treats, once the page itself has settled.
+function stock() {
+  serve ??= window.cheeseTreats?.(hands)
+}
 function feed(x, y) {
   stir(true)
-  serve ??= window.cheeseTreats?.(hands)
+  stock()
   serve?.(x, y)
 }
 header.addEventListener('click', (e) => {

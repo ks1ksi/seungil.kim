@@ -25,6 +25,7 @@ const cut = (outfit) =>
     'cut' + wink,
     `draw({...pose({ph:.1,pit:.35,yaw:1.12,hp:-.02,roll:-.16,feet:[[-.5,-.4],[-.4,-.5],[.5,-.3],[.5,-.3]]}),outfit:${outfit},ro:[3.3,1.35,4.6],ta:[.62,1.34,0],fov:.215,dot:6,ink:3.2,out:8,eyeL:${wink},mouth:${wink ? 1.25 : 0}},960,660)`,
   ])
+const night = 'day:0,rim:[.45,.95,1.],fov:.09,ink:2.4,out:5,dot:4'
 const sheets = {
   plaid: ['cheese-plaid', 1840, cat(0)],
   flower: ['cheese-flower', 1840, cat(1)],
@@ -42,6 +43,9 @@ const sheets = {
         'coin' + i,
         `draw({who:2,ro:[1.2,.6,6],ta:[0,0,0],fov:.23,flap:${-1.1 + i * 0.5},ink:2.4,out:5,dot:4},116,116)`,
       ]),
+      // The same models as in treats.mjs, with the light of the night.
+      ...[-0.7, 0, 0.7].map((bend, i) => ['fish' + i, `food(13,[.1,.1],150,130,{flap:${bend},${night}})`]),
+      ...[-0.6, -0.2, 0.2, 0.6].map((spin, i) => ['churu' + i, `food(10,[-.42,.05,${spin}],130,150,{${night}})`]),
       ['paw', 'draw({who:3,ro:[5,.6,2.2],ta:[-.15,0,0],fov:.25,dot:5,out:6,oc:[1,.9,.4]},300,280)'],
       ['bigpaw', 'draw({who:3,ro:[6,.2,.9],ta:[-.1,.05,0],fov:.17,dot:7,ink:3.2,out:9},560,535)'],
     ],

@@ -36,8 +36,9 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 
 ```sh
 pip install pillow imagequant
-node tools/toon/home.mjs   # 링크 페이지 그림
-node tools/toon/bake.mjs plaid flower props cut-plaid cut-flower   # 게임 그림
+node tools/toon/home.mjs     # 링크 페이지 치즈
+node tools/toon/treats.mjs   # 먹이
+node tools/toon/bake.mjs plaid flower props cut-plaid cut-flower   # 게임
 python3 tools/toon/pack.py   # 압축
 ```
 

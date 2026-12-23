@@ -338,12 +338,13 @@ test('fish and treats float instead of trembling while the road rushes by', asyn
   // A drawing surface that only remembers where things were moved to.
   let height
   const c = new Proxy({}, { get: (_, key) => (key === 'translate' ? (x, y) => (height ??= y) : () => {}), set: () => true })
-  for (const kind of ['fish', 'treat']) {
+  // With the rendered picture, and with the drawing that stands in for it.
+  for (const [kind, picture] of [['fish', true], ['treat', true], ['fish', false], ['treat', false]]) {
     let last
     for (let i = 0; i < 240; i++) {
       height = undefined
       const t = i / 60
-      Scene.prototype.snack.call({ c, heart() {} }, kind, 900 - i * 5.3, 50, t, 900)
+      Scene.prototype.snack.call({ c, heart() {}, prop: () => picture }, kind, 900 - i * 5.3, 50, t, 900)
       if (last !== undefined) assert.ok(Math.abs(height - last) < 0.15, kind + ' jumped ' + (height - last))
       last = height
     }
