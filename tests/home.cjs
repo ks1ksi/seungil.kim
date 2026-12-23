@@ -16,6 +16,24 @@ async function check(engine) {
       const asked = []
       page.on('pageerror', (e) => issues.push(e.message))
       page.on('request', (r) => asked.push(r.url()))
+      // Every sound that starts, as [seconds, whether it goes round].
+      await page.addInitScript(() => {
+        window.contexts = 0
+        window.sounds = []
+        const Real = window.AudioContext
+        if (!Real) return
+        window.AudioContext = class extends Real {
+          constructor(...args) {
+            super(...args)
+            window.contexts++
+          }
+        }
+        const start = AudioBufferSourceNode.prototype.start
+        AudioBufferSourceNode.prototype.start = function (...args) {
+          window.sounds.push([this.buffer.duration, this.loop])
+          return start.apply(this, args)
+        }
+      })
       await page.goto(url)
       const home = page.locator('.home')
       const cat = page.locator('.cat button')
@@ -65,8 +83,11 @@ async function check(engine) {
           button.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }))
         }, [x, y, phone])
       }
+      assert.equal(await page.evaluate(() => window.contexts), 0, 'silent until touched')
       await stroke()
       await says('purr~')
+      const sounds = () => page.evaluate(() => window.sounds)
+      assert.deepEqual((await sounds()).map(([, loop]) => loop), [true], 'one purr, however long the stroke')
       assert.equal(await home.isVisible(), true)
       assert.equal(new URL(page.url()).hash, '')
       if (!phone) await page.mouse.move(5, 5)
@@ -86,6 +107,7 @@ async function check(engine) {
         await page.waitForTimeout(1500)
       }
       assert.deepEqual(await page.evaluate(() => ['tuna!!', 'got it!', 'churu~'].filter((word) => !window.heard.has(word))), [])
+      assert.ok((await sounds()).filter(([, loop]) => !loop).length >= 4, 'Cheese asks for treats and munches them')
       await page.waitForFunction(() => !document.querySelector('.fx'))
       await page.waitForTimeout(1100)
       const picture = await page.locator('.cat').boundingBox()

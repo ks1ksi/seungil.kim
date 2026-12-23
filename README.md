@@ -2,7 +2,7 @@
 
 [Seungil Kim의 링크 페이지](https://seungil.kim/)입니다. 고양이 치즈를 누르면 숨은 게임 Cheese Rush가 열립니다.
 
-- **치즈:** 쓰다듬으면 골골거리고, 노란 배경을 누르면 참치·고등어·츄르를 먹습니다.
+- **치즈:** 쓰다듬으면 골골거리고, 노란 배경을 누르면 참치·고등어·츄르를 먹습니다. 만지면 소리도 냅니다.
 - **게임:** 탭이나 Space로 점프하고, 공중에서 한 번 더 뜁니다. 주소 끝에 `#cheese`를 붙이면 바로 열립니다.
 
 ## 실행
@@ -40,6 +40,7 @@ node tools/toon/home.mjs     # 링크 페이지 치즈
 node tools/toon/treats.mjs   # 먹이
 node tools/toon/bake.mjs plaid flower props cut-plaid cut-flower   # 게임
 python3 tools/toon/pack.py   # 압축
+python3 tools/song.py song.wav   # 노래. MP3로 바꾸는 명령은 파일 첫머리에 있습니다.
 ```
 
 ## 테스트와 배포

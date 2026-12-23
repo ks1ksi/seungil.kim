@@ -234,6 +234,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
         notice.textContent = words('별 점수 두 배!', 'Double star points!')
         sound.effect('lap')
         if (motion) scene.fx('special', run, null, clock)
+        sound.effect('punch', motion ? scene.landing : 0.3)
       }
     } else if (name === 'pair' || name === 'fish' || name === 'perfect') {
       award()
@@ -255,6 +256,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   function reset() {
     saveBest()
     run.reset()
+    sound.calm()
     flights.clear()
     scene.clear()
     scene.petAt = scene.snackAt = -99

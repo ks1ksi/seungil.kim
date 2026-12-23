@@ -65,7 +65,7 @@ test('static profile, social card and public links stay in sync', () => {
   }
   assert.ok(brotliCompressSync(output.get('assets/cheese-rush.js')).length < 40 * 1024)
   assert.ok(output.get('assets/cheese-sits.webp').length < 24 * 1024)
-  assert.ok(brotliCompressSync(output.get('assets/cheese-live.js')).length < 12 * 1024)
+  assert.ok(brotliCompressSync(output.get('assets/cheese-live.js')).length < 14 * 1024)
   // The game is only a game. Its gauge has one star per light.
   assert.doesNotMatch(game, /<a |<nav/)
   assert.equal(game.match(/<div class="rk-lights"[^>]*>((?:<i><\/i>)+)<\/div>/)[1].length / 7, LIGHTS)

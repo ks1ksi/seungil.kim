@@ -1,3 +1,6 @@
+import { sing } from './voice.mjs'
+import { createSong } from './song.mjs'
+
 // Quiet, user-initiated chiptune. No sampler files or automatic playback.
 const voicings = [
   [38, 54, 57, 61, 64],
@@ -19,10 +22,11 @@ const tune = [
   [64, 0, 0, 67, 0, 66, 0, 0],
   [64, 0, 0, 61, 0, 0, 0, 0],
 ]
-const BAR = 1.6
+// What Cheese says to it all, and how loud.
+const CALLS = { pet: ['ask', 0.26], treat: ['nya', 0.26], fish: ['mew', 0.2], punch: ['nya', 0.36], rescue: ['trill', 0.3], fall: ['sad', 0.22] }
 const freq = (step) => 440 * Math.pow(2, (step - 69) / 12)
 export function createSound(song) {
-  let track, level
+  let track, fight
   let ctx,
     out,
     beat = 0,
@@ -30,13 +34,15 @@ export function createSound(song) {
     next = 0
   let wanted = false,
     held = false
+  // Effects are written in D and follow the song up a tone.
+  let key = 0
   function note(midi, t, length, level, type = 'triangle', slide = 0) {
     if (!ctx || !wanted || held || ctx.state !== 'running') return
     const osc = ctx.createOscillator(),
       gain = ctx.createGain()
     osc.type = type
-    osc.frequency.setValueAtTime(freq(midi), t)
-    if (slide) osc.frequency.exponentialRampToValueAtTime(freq(midi + slide), t + length * 0.83)
+    osc.frequency.setValueAtTime(freq(midi + key), t)
+    if (slide) osc.frequency.exponentialRampToValueAtTime(freq(midi + key + slide), t + length * 0.83)
     gain.gain.setValueAtTime(0.0001, t)
     gain.gain.linearRampToValueAtTime(level, t + Math.min(0.015, length * 0.15))
     gain.gain.exponentialRampToValueAtTime(0.0001, t + length)
@@ -50,6 +56,7 @@ export function createSound(song) {
   }
   function schedule() {
     // The song takes over once it has arrived. Offline, this tune plays on.
+    track?.tick()
     if (!ctx || track || !wanted || held || ctx.state !== 'running') return
     next = Math.max(next, ctx.currentTime + 0.014)
     while (next < ctx.currentTime + 0.22) {
@@ -68,9 +75,54 @@ export function createSound(song) {
       beat = (beat + 1) % 64
     }
   }
+  // Sung once when the sound comes on, so that no jump has to wait for it.
+  const takes = {}
+  function rehearse() {
+    for (const [word] of Object.values(CALLS)) {
+      if (takes[word]) continue
+      const data = sing(word, ctx.sampleRate)
+      takes[word] = ctx.createBuffer(1, data.length, ctx.sampleRate)
+      takes[word].getChannelData(0).set(data)
+    }
+  }
+  let mouth
+  let landed = 0
+  function call(name, t) {
+    const [word, loud] = CALLS[name]
+    const source = ctx.createBufferSource()
+    const gain = ctx.createGain()
+    source.buffer = takes[word]
+    source.playbackRate.value = 0.95 + Math.random() * 0.1
+    gain.gain.value = loud
+    source.connect(gain).connect(ctx.destination)
+    // One mouth, one call.
+    mouth?.gain.setTargetAtTime(0, t, 0.02)
+    mouth = gain
+    source.start(t)
+    source.onended = () => {
+      gain.disconnect()
+      if (mouth === gain) mouth = null
+    }
+  }
   function effect(name, count = 1) {
+    // The song keeps up with the pigeon even while nobody listens.
+    if (name === 'boss') fight = true
+    else if (name === 'rescue' || name === 'escape' || name === 'fall') {
+      if (fight) track?.turn(name === 'rescue' ? 'prize' : 'verse')
+      fight = false
+    }
+    if (fight) track?.turn('boss')
     if (!ctx || held || !wanted) return
     const now = ctx.currentTime + 0.005
+    key = track?.key ?? 0
+    // The paw lands count seconds from now, and beating the pigeon comes after.
+    if (name === 'punch') {
+      track?.punch(count)
+      landed = now + count
+      note(45, landed, 0.42, 0.3, 'sine', -21)
+      note(33, landed, 0.16, 0.12, 'square', -12)
+    }
+    if (CALLS[name]) call(name, name === 'punch' ? landed - 0.06 : name === 'rescue' ? Math.max(now + 0.1, landed + 0.5) : now)
     if (name === 'jump' || name === 'double') {
       note(name === 'double' ? 69 : 62, now, 0.16, 0.068, 'triangle', 10)
     } else if (name === 'spring') {
@@ -97,13 +149,8 @@ export function createSound(song) {
     } else if (name === 'rescue') {
       for (const [i, p] of [74, 78, 81, 86, 90].entries()) note(p, now + 0.07 * i, 0.5, 0.06)
     } else if (name === 'fall') note(64, now, 0.24, 0.056, 'triangle', -13)
-    else if (name === 'pet') {
-      note(71, now, 0.15, 0.044, 'triangle', 5)
-      note(76, now + 0.11, 0.24, 0.045, 'triangle', -7)
-    }
   }
-  // Fetched only when somebody turns the sound on. After the intro it loops
-  // between the first verse and the end of the last chorus.
+  // Fetched only when somebody turns the sound on.
   async function loadSong() {
     if (!song) return
     try {
@@ -114,15 +161,7 @@ export function createSound(song) {
         const p = ctx.decodeAudioData(data, done, fail)
         p?.catch?.(fail)
       })
-      track = ctx.createBufferSource()
-      track.buffer = buffer
-      track.loop = true
-      track.loopStart = 4 * BAR
-      track.loopEnd = 56 * BAR
-      level = ctx.createGain()
-      level.gain.value = 0.42
-      track.connect(level).connect(ctx.destination)
-      track.start(ctx.currentTime + 0.05)
+      track = createSong(ctx, buffer, fight ? 'boss' : 'intro')
     } catch {
       track = null
     }
@@ -142,6 +181,14 @@ export function createSound(song) {
   }
   return {
     effect,
+    // Back at the title, the pigeon is gone.
+    calm() {
+      if (fight) track?.turn('verse')
+      fight = false
+    },
+    get part() {
+      return track?.now
+    },
     toggle() {
       if (!ctx) {
         const Synth = window.AudioContext || window.webkitAudioContext
@@ -153,6 +200,7 @@ export function createSound(song) {
           out.frequency.value = 3200
           out.Q.value = 0.5
           out.connect(ctx.destination)
+          rehearse()
           loadSong()
         } catch {
           return false

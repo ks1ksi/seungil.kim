@@ -5,7 +5,7 @@ import frames from './treats.json'
 const SIZE = 440
 const FULL = 880 // The width of Cheese at that scale.
 
-window.cheeseTreats = ({ home, url, say, perform, spot, look, lookAhead, glad, moving }) => {
+window.cheeseTreats = ({ home, url, cry, purr, say, perform, spot, look, lookAhead, glad, moving }) => {
   const sheet = new Image()
   sheet.src = url
   const loaded = () => sheet.complete && sheet.naturalWidth > 0
@@ -104,7 +104,10 @@ window.cheeseTreats = ({ home, url, say, perform, spot, look, lookAhead, glad, m
         tin.show('tin' + (((step % 8) + 8) % 8))
         tin.put(px, py, turn - step * 45)
       })
-      at(420, () => perform(['want'], 700))
+      at(420, () => {
+        perform(['want'], 700)
+        cry('nya')
+      })
       at(770, () =>
         move(tin, 260, (p) => {
           const squash = Math.sin(p * Math.PI * 2) * (1 - p)
@@ -120,6 +123,7 @@ window.cheeseTreats = ({ home, url, say, perform, spot, look, lookAhead, glad, m
       at(1350, () => {
         perform(['dip0', 'dip1'], 150, 1650)
         say('nom nom', 1600)
+        cry('yum')
         move(tin, 1500, (p) => tin.put(x + Math.sin(p * 31) * 3 * k, y, Math.sin(p * 31) * 3.5 * (1 - p * p)))
       })
       for (let i = 0; i < 7; i++)
@@ -146,7 +150,10 @@ window.cheeseTreats = ({ home, url, say, perform, spot, look, lookAhead, glad, m
       }
       const lean = from[0] > x ? 30 : -30
       toss(fish, from, [x, y], 640, 90, (p, px, py) => fish.put(px, py, lean * (1 - p) + wriggle(p * 0.64) * 10))
-      at(330, () => perform(['reach'], 1100))
+      at(330, () => {
+        perform(['reach'], 1100)
+        cry('mew')
+      })
       at(650, () => {
         say('got it!', 750)
         move(fish, 790, (p) => {
@@ -164,6 +171,7 @@ window.cheeseTreats = ({ home, url, say, perform, spot, look, lookAhead, glad, m
         lookAhead()
         perform(['chew', 'smile'], 120, 950)
         say('crunch!', 900)
+        cry('yum')
       })
       at(2420, () => {
         clear()
@@ -183,11 +191,15 @@ window.cheeseTreats = ({ home, url, say, perform, spot, look, lookAhead, glad, m
         tube.style.opacity = Math.min(1, p * 5)
       })
       look(tipX, tipY + 30)
-      at(300, () => perform(['want'], 500))
+      at(300, () => {
+        perform(['want'], 500)
+        cry('ask')
+      })
       at(730, () => {
         lookAhead()
         perform(['lick0', 'lick1'], 170, 2050)
         say('churu~', 2000)
+        purr(2)
         move(tube, 2050, (p) => {
           tube.show('churu' + Math.min(4, Math.floor(p * 5)))
           // Pushed up a little with every squeeze.
@@ -225,6 +237,7 @@ window.cheeseTreats = ({ home, url, say, perform, spot, look, lookAhead, glad, m
     const [word, face] = words[kind]
     const plain = () => {
       say(word, 1300)
+      cry('yum')
       perform([face], 1300)
       at(1300, () => glad('yum!'))
     }

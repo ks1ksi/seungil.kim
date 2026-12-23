@@ -359,6 +359,13 @@ export class Scene {
     }
     return (this.panel = c.canvas)
   }
+  get beat() {
+    return this.cut < CUT ? 0.22 : 0.42
+  }
+  // Seconds into the special move when the paw is there.
+  get landing() {
+    return this.beat + 0.22
+  }
   // The special move fills the sky above the course. The run never stops and
   // no ledge is ever hidden behind it.
   cutscene(t) {
@@ -395,7 +402,7 @@ export class Scene {
       c.fillStyle = i % 3 ? '#fff' : '#ff7a3c'
       c.fillRect(dice(-20, w), dice(0, bottom), dice(20, 70), dice(0.6, 2))
     }
-    const beat = life < CUT ? 0.22 : 0.42
+    const beat = this.beat
     const wink = age > beat
     const image = this.sheet((this.flower ? 'cut-flower' : 'cut-plaid')) ?? this.sheet('cut-plaid') ?? this.sheet('cut-flower')
     if (image) {
