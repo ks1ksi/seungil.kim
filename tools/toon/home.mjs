@@ -1,10 +1,12 @@
 // Render Cheese on the ledge of the link page.
 // Usage: node tools/toon/home.mjs [moves] [looks]. Without a name it bakes both.
+// Then: python3 tools/toon/pack.py
 // One full picture, then only the pixels that change: the swaying tail, a
 // blink, a smile, and a grid of head turns for people with a mouse.
 import { chromium } from 'playwright-core'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
+mkdirSync('tools/toon/raw', { recursive: true })
 const W = 880
 const H = 930
 const look = `...camHome,day:1,rim:[1,.95,.72],ink:4,out:.01,dot:8`
@@ -81,15 +83,15 @@ async function sheet(list, file, whole) {
     const c = out.getContext('2d')
     for (const [, k, x, y, l, t, w, h] of place) c.drawImage(k, l, t, w, h, x, y, w, h)
     return [
-      out.toDataURL('image/webp', 0.72),
-      base.toDataURL('image/webp', 0.86),
+      out.toDataURL(),
+      base.toDataURL(),
       Object.fromEntries(place.map(([name, , ...box]) => [name, box])),
     ]
   })
   Object.assign(frames, map)
   const save = (name, data) => {
     const bytes = Buffer.from(data.split(',')[1], 'base64')
-    writeFileSync('static/assets/' + name, bytes)
+    writeFileSync('tools/toon/raw/' + name, bytes)
     console.log(name, bytes.length, 'bytes')
   }
   save(file, url)
@@ -97,8 +99,8 @@ async function sheet(list, file, whole) {
   await page.close()
 }
 await Promise.all([
-  want('moves') && sheet(small, 'cheese-moves.webp', 'cheese-sits.webp'),
-  want('looks') && sheet(gaze, 'cheese-looks.webp'),
+  want('moves') && sheet(small, 'cheese-moves.png', 'cheese-sits.png'),
+  want('looks') && sheet(gaze, 'cheese-looks.png'),
 ])
 await browser.close()
 writeFileSync('src/home/frames.json', JSON.stringify(frames))

@@ -201,7 +201,8 @@ test('30–240 Hz including rounded display times yield the same run', () => {
       }
       assert.ok(Math.abs(timer.remainder) < STEP * 0.501)
     }
-    assert.equal(draws, 1 + duration * Math.min(hz, 120))
+    // Faster displays draw between two ticks, up to 200 times a second.
+    assert.equal(draws, 1 + duration * (hz > 200 ? 120 : hz))
     assert.equal(ticks, duration / STEP)
     assert.equal(g.status, 'running')
     const end = [g.x, g.y, g.score, g.pace, g.current.index]
@@ -322,4 +323,29 @@ test('the fish thief arrives, can be beaten, and leaves by itself', () => {
   assert.equal(g.boss, null)
   assert.equal(g.score, score)
   assert.equal(g.nextBoss, BOSS.first + BOSS.retry)
+})
+
+test('fish and treats float instead of trembling while the road rushes by', async () => {
+  const { buildSync } = await import('esbuild')
+  const code = buildSync({
+    entryPoints: ['src/toon/scene.mjs'],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    loader: { '.webp': 'dataurl' },
+  }).outputFiles[0].text
+  const { Scene } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
+  // A drawing surface that only remembers where things were moved to.
+  let height
+  const c = new Proxy({}, { get: (_, key) => (key === 'translate' ? (x, y) => (height ??= y) : () => {}), set: () => true })
+  for (const kind of ['fish', 'treat']) {
+    let last
+    for (let i = 0; i < 240; i++) {
+      height = undefined
+      const t = i / 60
+      Scene.prototype.snack.call({ c, heart() {} }, kind, 900 - i * 5.3, 50, t, 900)
+      if (last !== undefined) assert.ok(Math.abs(height - last) < 0.15, kind + ' jumped ' + (height - last))
+      last = height
+    }
+  }
 })

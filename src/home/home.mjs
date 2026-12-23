@@ -23,7 +23,9 @@ function picture(url) {
 const loaded = (img) => img?.complete && img.naturalWidth > 0
 
 // ---- Cheese on the ledge -------------------------------------------------
-let moves, looks
+// A GPU draws Cheese live. Where it cannot, two sheets of pictures do.
+let moves, looks, alive
+const ready = () => alive || loaded(moves)
 let head = '',
   tail = '',
   smiling = false,
@@ -34,6 +36,8 @@ let head = '',
 // Column and row of the head turn. 3,1 looks straight out of the page.
 const at = [3, 1]
 const goal = [3, 1]
+// The same, for the live Cheese: how far to turn from the front, and up.
+let gaze = [0, 0]
 const sway = ['tail-1', 'tail-0.75', 'tail-0.5', 'tail-0.25', '', 'tail0.25', 'tail0.5', 'tail0.75', 'tail1']
 
 function patch(sheet, name) {
@@ -102,6 +106,7 @@ function face(t) {
   if (t < act.until) return act.frames[Math.floor((t - act.from) / act.step) % act.frames.length]
   if (dozing) return 'doze'
   if (smiling) return 'smile'
+  if (alive) return tick % 64 > 61 ? 'blink' : ''
   const front = at[0] === 3 && at[1] === 1
   if (front || !loaded(looks)) return tick % 64 > 61 ? 'blink' : ''
   return 'g' + at[1] + at[0]
@@ -115,13 +120,14 @@ function live() {
   // A slow sway, slower still asleep, and a quick swish when it is touched.
   phase += t < flicking ? 0.95 : dozing ? 0.03 : 0.077
   const k = Math.sin(phase) * 0.5 + 0.5
-  redraw(face(t), calm.matches ? '' : sway[Math.round(k * 8)])
+  if (alive) alive.wake()
+  else redraw(face(t), calm.matches ? '' : sway[Math.round(k * 8)])
   const text = t < purring ? 'purr~' : t < speech.until ? speech.text : smiling && !dozing ? 'meow?' : ''
   if (text) words.textContent = text
   words.classList.toggle('on', !!text)
   if (!calm.matches) {
     if (dozing && tick % 22 === 0) puff('z', ...spot(0.5, 0.12), { x: -30, y: -70, size: 22, time: 1900 })
-    if (!dozing && !smiling && loaded(moves) && t - busy > 24000) {
+    if (!dozing && !smiling && ready() && t - busy > 24000) {
       dozing = true
       perform(['yawn'], 1100)
     }
@@ -177,6 +183,11 @@ function look(x, y) {
   const dy = (y - (box.top + box.height * 0.3)) / window.innerHeight
   goal[0] = Math.max(0, Math.min(6, Math.round(3 - dx * 9)))
   goal[1] = dy < -0.12 ? 0 : dy > 0.2 ? 2 : 1
+  gaze = [Math.max(-0.65, Math.min(0.63, -dx * 1.9)), Math.max(-0.28, Math.min(0.24, -dy * 0.9))]
+}
+function lookAhead() {
+  goal.splice(0, 2, 3, 1)
+  gaze = [0, 0]
 }
 function smile(value) {
   smiling = value
@@ -260,12 +271,12 @@ function feed(x, y) {
   setTimeout(() => now() > act.until && perform(['reach'], 460), 340)
   fish.animate(path, { duration: 680, easing: 'linear' }).onfinish = () => {
     fish.remove()
-    goal.splice(0, 2, 3, 1)
+    lookAhead()
     eat()
   }
 }
 header.addEventListener('click', (e) => {
-  if (button.contains(e.target) || onTail || !loaded(moves) || String(window.getSelection())) return
+  if (button.contains(e.target) || onTail || !ready() || String(window.getSelection())) return
   feed(e.clientX, e.clientY)
 })
 
@@ -281,7 +292,7 @@ window.addEventListener(
   'pointerdown',
   (e) => {
     stir()
-    onTail = !home.hidden && !e.target.closest?.('a') && loaded(moves) && touchTail(e.clientX, e.clientY, e.pointerType === 'mouse' ? undefined : 0.11)
+    onTail = !home.hidden && !e.target.closest?.('a') && ready() && touchTail(e.clientX, e.clientY, e.pointerType === 'mouse' ? undefined : 0.11)
   },
   { passive: true }
 )
@@ -292,11 +303,11 @@ window.addEventListener(
     stir()
     if (calm.matches) return
     look(e.clientX, e.clientY)
-    if (loaded(moves)) touchTail(e.clientX, e.clientY)
+    if (ready()) touchTail(e.clientX, e.clientY)
   },
   { passive: true }
 )
-document.documentElement.addEventListener('pointerleave', () => goal.splice(0, 2, 3, 1))
+document.documentElement.addEventListener('pointerleave', lookAhead)
 for (const a of home.querySelectorAll('a'))
   a.addEventListener('focus', () => {
     const box = a.getBoundingClientRect()
@@ -393,20 +404,49 @@ for (const name of ['pointerenter', 'touchstart', 'focus']) button.addEventListe
 if (location.hash === '#cheese') open(true)
 
 // Links and the still cat first. Movement arrives when the page is idle.
-const idle = () => {
-  moves = picture(files.moves)
-  moves.onload = () => {
-    home.classList.add('playful')
-    live()
-    if (calm.matches || opened) return
-    // Hello, once, so that people on a phone also notice that Cheese is awake.
-    setTimeout(() => {
-      if (smiling || now() < act.until || now() < purring) return
-      say('hi!', 1500)
-      perform(['wave0', 'wave1'], 190, 1500)
-    }, 700)
+function begin() {
+  home.classList.add('playful')
+  live()
+  if (calm.matches || opened) return
+  // Hello, once, so that people on a phone also notice that Cheese is awake.
+  setTimeout(() => {
+    if (smiling || now() < act.until || now() < purring) return
+    say('hi!', 1500)
+    perform(['wave0', 'wave1'], 190, 1500)
+  }, 700)
+}
+function pictures() {
+  const greeted = home.classList.contains('playful')
+  if (alive) {
+    stage.replaceWith(canvas)
+    cat.querySelector('img').style.visibility = ''
   }
+  alive = null
+  moves = picture(files.moves)
+  moves.onload = greeted ? live : begin
   if (!calm.matches && window.matchMedia('(hover: hover)').matches) looks = picture(files.looks)
+}
+const stage = canvas.cloneNode()
+const width = () => Math.max(120, Math.min(1000, Math.round(cat.clientWidth * (window.devicePixelRatio || 1))))
+const read = (t) =>
+  home.hidden || document.hidden
+    ? null
+    : { act: face(t), aim: gaze, tail: t < flicking ? 17 : dozing ? 0.55 : 1.4, calm: calm.matches, asleep: dozing && t > act.until }
+async function idle() {
+  try {
+    await (window.cheeseScript ??= new Promise((done, fail) => {
+      const script = document.createElement('script')
+      script.onload = done
+      script.onerror = fail
+      script.src = files.live
+      document.head.append(script)
+    }))
+    alive = await window.cheeseLive(stage, width, read, pictures, { software: 'software' in document.documentElement.dataset })
+  } catch {}
+  if (!alive) return pictures()
+  canvas.replaceWith(stage)
+  cat.querySelector('img').style.visibility = 'hidden'
+  begin()
 }
 if (document.readyState === 'complete') idle()
 else window.addEventListener('load', () => setTimeout(idle, 60))

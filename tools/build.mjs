@@ -20,6 +20,7 @@ const icons = [
 // Cheese on the link page: a still picture, then what makes it move.
 const cat = { still: 'cheese-sits.webp', moves: 'cheese-moves.webp', looks: 'cheese-looks.webp' }
 const gameFile = 'cheese-rush.js'
+const liveFile = 'cheese-live.js'
 // Loaded by the game itself.
 const art = {
   plaid: 'cheese-plaid.webp',
@@ -37,10 +38,13 @@ function artwork() {
   entries.set('apple-touch-icon.png', entries.get('assets/cheese-touch.png'))
   const manifest = readFileSync('static/site.webmanifest', 'utf8')
   const hash = createHash('sha256').update(manifest)
-  for (const bytes of entries.values()) hash.update(bytes)
+  for (const name of icons) hash.update(entries.get(name))
   const revision = hash.digest('hex').slice(0, 12)
   entries.set('site.webmanifest', Buffer.from(manifest.replaceAll('BRAND_REV', revision)))
-  return { entries, revision }
+  // Each picture has its own version, so that a new icon does not send every
+  // visitor back for a cat that has not changed.
+  const version = (name) => createHash('sha256').update(entries.get('assets/' + name)).digest('hex').slice(0, 12)
+  return { entries, revision, version }
 }
 
 // One file has no server to ask, so it carries the pictures but not the song.
@@ -49,8 +53,9 @@ function sources(standalone, brand) {
   const url = (name) =>
     standalone
       ? 'data:' + (name.endsWith('woff2') ? 'font/woff2' : 'image/webp') + ';base64,' + brand.entries.get('assets/' + name).toString('base64')
-      : '/assets/' + name + '?v=' + brand.revision
-  return JSON.stringify(Object.fromEntries(list.map(([key, name]) => [key, url(name)])))
+      : '/assets/' + name + '?v=' + brand.version(name)
+  const pictures = Object.fromEntries(list.map(([key, name]) => [key, url(name)]))
+  return JSON.stringify(standalone ? pictures : { ...pictures, live: '/' + scriptUrl(liveFile, liveScript()) })
 }
 
 const bundle = (entry, define) =>
@@ -63,7 +68,7 @@ const bundle = (entry, define) =>
     minify: true,
     target: 'es2020',
     legalComments: 'none',
-    loader: { '.webp': 'dataurl' },
+    loader: { '.webp': 'dataurl', '.frag': 'text' },
     define,
   }).outputFiles[0].text.trim()
 const styles = (name) =>
@@ -90,6 +95,20 @@ function gameScript(standalone, brand) {
   })
 }
 
+const scriptUrl = (name, code) => 'assets/' + name + '?v=' + createHash('sha256').update(code).digest('hex').slice(0, 12)
+// Shaders travel as text. Comments and spare spaces stay here.
+function liveScript() {
+  const tidy = (code) =>
+    code
+      .replace(/\/\/.*$/gm, '')
+      .replace(/^\s+/gm, '')
+      .replace(/\n(?!#)/g, (gap, at, all) => (all.lastIndexOf('#', at) > all.lastIndexOf('\n', at - 1) ? gap : ''))
+  return bundle('src/live.mjs').replace(/`#version[^`]*`|"#version(?:[^"\\]|\\.)*"/g, (text) => {
+    const code = text[0] === '`' ? text.slice(1, -1) : JSON.parse(text)
+    return JSON.stringify(tidy(code))
+  })
+}
+
 function page(brand, body, css, js, standalone) {
   const html =
     source('page.html')
@@ -109,17 +128,17 @@ export function render({ standalone = false, client } = {}, brand = artwork()) {
   if (client)
     return page(brand, gameMarkup(standalone, brand), 'html,body{margin:0;background:#10102a}' + gameStyles(), client, standalone)
   const game = gameScript(standalone, brand)
-  const revision = createHash('sha256').update(game).digest('hex').slice(0, 12)
+  const script = (name, code) =>
+    standalone ? 'data:text/javascript;base64,' + Buffer.from(code).toString('base64') : scriptUrl(name, code)
   const url = (name) =>
     standalone
       ? 'data:image/webp;base64,' + brand.entries.get('assets/' + name).toString('base64')
-      : 'assets/' + name + '?v=' + brand.revision
+      : 'assets/' + name + '?v=' + brand.version(name)
   const links = {
     moves: url(cat.moves),
     looks: url(cat.looks),
-    game: standalone
-      ? 'data:text/javascript;base64,' + Buffer.from(game).toString('base64')
-      : 'assets/' + gameFile + '?v=' + revision,
+    live: script(liveFile, liveScript()),
+    game: script(gameFile, game),
   }
   const arrow = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M5 3h8v8"/></svg>'
   const body = source('home/home.html')
@@ -137,6 +156,7 @@ export function render({ standalone = false, client } = {}, brand = artwork()) {
 export function files() {
   const brand = artwork()
   const result = new Map([['index.html', Buffer.from(render({}, brand))], ...brand.entries])
+  result.set('assets/' + liveFile, Buffer.from(liveScript()))
   result.set('assets/' + gameFile, Buffer.from(gameScript(false, brand)))
   for (const file of ['robots.txt', 'sitemap.xml', '_headers', '_redirects'])
     result.set(file, readFileSync('static/' + file))

@@ -58,7 +58,8 @@ export class Scene {
     }
     const look = this.flower ? 'flower' : 'plaid'
     this.wanted = true
-    get(look)
+    if (this.runner === undefined) this.wakeUp()
+    else if (!this.runner && !this.waiting) get(look)
     get('props')
     get('cut-' + look)
     if (this.lettered || !window.FontFace) return
@@ -72,8 +73,27 @@ export class Scene {
         redo()
       }, redo)
   }
+  // Ask the GPU for a live Cheese. The sheet of pictures is the way back.
+  async wakeUp() {
+    this.runner = null
+    this.waiting = true
+    try {
+      // The link page may have asked for the same script already.
+      if (this.art.live)
+        await (window.cheeseScript ??= new Promise((done, fail) => {
+          const script = document.createElement('script')
+          script.onload = done
+          script.onerror = fail
+          script.src = this.art.live
+          document.head.append(script)
+        }))
+      this.runner = (await window.cheeseRuns?.({ software: 'software' in document.documentElement.dataset })) ?? null
+    } catch {}
+    this.waiting = false
+    if (!this.runner) this.load()
+  }
   get ready() {
-    return !!(this.sheet(this.flower ? 'flower' : 'plaid') && this.sheet('props'))
+    return !!((this.runner || this.sheet(this.flower ? 'flower' : 'plaid')) && this.sheet('props'))
   }
   sheet(name) {
     return this.sheets[name]?.image
@@ -107,10 +127,17 @@ export class Scene {
   }
   // Called with the time between two frames of a run. True asks for a resize.
   measure(gap) {
-    if (gap > 0.2 || this.level === budgets.length - 1) return false
+    if (gap > 0.2 || (this.level === budgets.length - 1 && !this.runner)) return false
     this.pace += ((gap > 0.024 ? 1 : 0) - this.pace) * 0.02
     if (this.pace < 0.6) return false
     this.pace = 0
+    // The live Cheese goes first, then resolution.
+    if (this.runner) {
+      this.runner.quit()
+      this.runner = null
+      this.load()
+      return false
+    }
     this.level++
     return true
   }
@@ -157,7 +184,7 @@ export class Scene {
     } else if (kind === 'rescue') this.beatenAt = Math.max(t + 0.3, this.cutAt + 1.35)
     else if (kind === 'escape') this.escapeAt = t
   }
-  sprite(name, x, y, scale, turn = 0, squash = 1) {
+  sprite(name, x, y, scale, turn = 0, squash = 1, live = null) {
     const c = this.c
     const look = this.flower ? 'flower' : 'plaid'
     const image = this.sheet(look) ?? this.sheet(this.flower ? 'plaid' : 'flower')
@@ -165,11 +192,20 @@ export class Scene {
     c.translate(x, y)
     c.rotate(turn)
     c.scale(scale / squash, scale * squash)
-    if (image) {
+    if (live) c.drawImage(live, -MIDDLE, -FOOT, 440, 340)
+    else if (image) {
       const [sx, sy, w, h, ox, oy] = frames[name]
       c.drawImage(image, sx, sy, w, h, ox - MIDDLE, oy - FOOT, w, h)
     } else if (this.first.image) c.drawImage(this.first.image, -MIDDLE, -FOOT, 440, 340)
     c.restore()
+  }
+  // Null when there is no live Cheese, and then a picture is used.
+  pose(kind, phase, t) {
+    if (this.runner?.lost) {
+      this.runner = null
+      this.load()
+    }
+    return this.runner ? this.runner.paint(kind, phase - Math.floor(phase), t, 440 * CAT * this.k, this.flower) : null
   }
   prop(name, x, y, scale, cx, cy, turn = 0) {
     const image = this.sheet('props')
@@ -196,10 +232,11 @@ export class Scene {
     star(c, x, y, r)
     sticker(c, '#ffd93b', 0.9, 0.9)
   }
-  snack(kind, x, y, t) {
+  // Seed is the place on the road. The place on the screen moves too fast.
+  snack(kind, x, y, t, seed) {
     const c = this.c
     c.save()
-    c.translate(x, y - 2 + Math.sin(t * 4 + x) * 1.6)
+    c.translate(x, y - 2 + Math.sin(t * 4 + seed) * 1.6)
     c.rotate(Math.sin(t * 3) * 0.12 - 0.15)
     c.fillStyle = kind === 'fish' ? '#ffe95c66' : '#ff9ac066'
     star(c, 0, 0, 15, 0.72, 10, t)
@@ -516,7 +553,8 @@ export class Scene {
       const blink = !calm && t % 4.2 > 4.05
       const name = bonk ? 'hit' : happy ? 'happy' : blink ? 'blink' : 'sit' + (calm ? 0 : Math.floor((t * 5) % 6))
       const hop = happy && !calm ? Math.abs(Math.sin(petted * 9)) * 4 * clamp(1 - petted / 0.8) : 0
-      this.sprite(name, anchor, y - hop, CAT)
+      const kind = name.replace(/\d/, '')
+      this.sprite(name, anchor, y - hop, CAT, 0, 1, this.pose(kind, kind === 'sit' && !calm ? (t * 5) / 6 : 0, t))
       if (happy && petted < 1.35) {
         this.heart(anchor + 24 + Math.sin(petted * 5) * 2, y - 34 - petted * 12, 4)
         sticker(c, '#ff4f7b', 0.8, 0.8)
@@ -532,15 +570,14 @@ export class Scene {
     const fever = run.bonus > 0
     const air = !run.ground
     const turn = air ? clamp(run.vy / 1500, -0.16, 0.16) : 0
-    const name = fever
-      ? 'dash' + (Math.floor(t * 12) % 4)
-      : air
-        ? (run.vy < 40 ? 'up' : 'down') + (Math.floor(t * 9) % 3)
-        : 'run' + (Math.floor(run.x / 5.6) % 12)
+    // Kind of movement, how many pictures it has, and which one is due.
+    const [kind, count, at] = fever ? ['dash', 4, t * 12] : air ? [run.vy < 40 ? 'up' : 'down', 3, t * 9] : ['run', 12, run.x / 5.6]
+    const name = kind + (Math.floor(at) % count)
+    const pose = this.pose(kind, at / count, t)
     if (fever && !calm)
       for (let i = 3; i > 0; i--) {
         c.globalAlpha = 0.16
-        this.sprite(name, anchor - i * 9, y, CAT, turn)
+        this.sprite(name, anchor - i * 9, y, CAT, turn, 1, pose)
       }
     c.globalAlpha = 1
     if (run.magnet > 0 && !calm)
@@ -552,7 +589,7 @@ export class Scene {
         c.fill()
       }
     c.globalAlpha = 1
-    this.sprite(name, anchor, y, CAT, turn, run.landed > 0 ? 0.93 : 1)
+    this.sprite(name, anchor, y, CAT, turn, run.landed > 0 ? 0.93 : 1, pose)
   }
   paint(run, t, calm = false) {
     if (!this.w) return
@@ -611,6 +648,8 @@ export class Scene {
     }
     strips(false, this.heat < 1 ? 1 : 0)
     strips(true, this.heat)
+    // Things that stand on a roof share its pixel grid, or they would tremble.
+    const snap = (v) => Math.round(v * k) / k
     const running = run.status === 'running'
     const depth = h - ground + 54
     const tk = Math.min(k, 6)
@@ -632,8 +671,8 @@ export class Scene {
         if (art.mast) put(art.mast, left, ground + r.baseY + 14)
         if (art.upper) put(art.upper, r.upper.start - scroll, ground + r.upper.y)
         put(art.top, left, y)
-        if (r.pad || r.wide) mark(c, r.end - scroll, y, calm ? 0.2 : t, r.pad)
-        if (r.barrier) barrier(c, r.barrier - scroll, y, calm ? 0 : t)
+        if (r.pad || r.wide) mark(c, snap(r.end - scroll), y, calm ? 0.2 : t, r.pad)
+        if (r.barrier) barrier(c, snap(r.barrier - scroll), y, calm ? 0 : t)
       }
     }
     if (running) this.thief(run, t, calm)
@@ -647,7 +686,7 @@ export class Scene {
         if (run.status === 'ready' && Math.abs(x - w / 2) < Math.max(62, w * 0.2)) continue
         const y = ground + item.y
         if (item.kind === 'star') this.star(x, y + (calm ? 0 : Math.sin(t * 4 + item.x) * 1.2), calm ? 0.45 : t + item.x * 0.056, run.bonus > 0)
-        else this.snack(item.kind, x, y, calm ? 0 : t)
+        else this.snack(item.kind, x, y, calm ? 0 : t, item.x)
       }
     // Bursts stay behind Cheese, whose face they would hide.
     if (!calm) for (const p of this.pows) if (p.kind === 'pow') this.blast(p.x - scroll + 14, ground + p.y, p.r, (t - p.t) / p.life, p.color, p.turn)

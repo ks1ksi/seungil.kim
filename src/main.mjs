@@ -44,6 +44,8 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     frame = 0
   const frameClock = new Cadence()
   let clock = 0
+  // Where Cheese was one tick earlier, to draw between two ticks.
+  const before = { x: 0, y: 0 }
   let best = 0,
     bestChanged = false,
     outfitTimer
@@ -301,7 +303,14 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     wake()
   }
   function draw() {
-    scene.paint(run, clock, !motion)
+    const view = Object.create(run)
+    const part = active() ? frameClock.remainder / STEP : 0
+    if (part && Math.abs(run.x - before.x) < 20) {
+      view.x += (run.x - before.x) * part
+      // Looking ahead could sink the paws into a roof.
+      if (part < 0) view.y += (run.y - before.y) * part
+    }
+    scene.paint(view, clock, !motion)
     course.toggleAttribute('data-cut', scene.busy(clock))
     flights.paint(clock)
     if (active()) {
@@ -315,7 +324,11 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     if (quiet() || run.paused || (!active() && !motion)) return frameClock.resume()
     if (!frameClock.update(now, active())) return wake()
     clock += frameClock.elapsed
-    for (let i = 0; i < frameClock.steps && active(); i++) run.step(STEP)
+    for (let i = 0; i < frameClock.steps && active(); i++) {
+      before.x = run.x
+      before.y = run.y
+      run.step(STEP)
+    }
     if (active() && scene.measure?.(frameClock.elapsed)) {
       lastWidth = 0
       resize()

@@ -35,7 +35,8 @@ async function verify(name, expected) {
     assert.match(cache, /must-revalidate/i)
     assert.doesNotMatch(response.headers.get('x-robots-tag') || '', /\b(noindex|none)\b/i)
   }
-  if (/^(assets\/|favicon|apple-touch-icon)/.test(file)) assert.match(cache, /\bmax-age=86400\b/)
+  if (/^assets\//.test(file)) assert.match(cache, /\bmax-age=31536000\b.*\bimmutable\b/)
+  else if (/^(favicon|apple-touch-icon)/.test(file)) assert.match(cache, /\bmax-age=86400\b/)
   const deployed = Buffer.from(await response.arrayBuffer())
   // Cloudflare may prepend comments to robots.txt. All actual directives must match.
   if (name === 'robots.txt') assert.deepEqual(directives(deployed), directives(expected))

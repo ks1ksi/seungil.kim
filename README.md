@@ -64,13 +64,17 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 - `src/home/`이 링크 페이지입니다. `home.html`에 이름과 링크, `home.css`에 색과 배치, `home.mjs`에 치즈의 움직임과 게임을 여닫는 코드가 있습니다. `src/page.html`에는 프로필 정보와 메타데이터가 있습니다.
 - 링크를 바꿀 때는 `src/home/home.html`과 `src/page.html`의 JSON-LD `sameAs`를 함께 고칩니다. 서로 다르면 `npm test`가 실패합니다.
 - `src/game.mjs`가 게임의 HTML(`src/body.html`)과 CSS(`src/style.css`), 코드를 `cheese-rush.js` 하나로 묶는 시작점입니다.
-- `src/course.mjs`는 14가지 구간을 거리에 따라 섞고 점프 궤적과 속도에 따라 옥상 간격을 계산합니다. `src/run.mjs`와 `src/cadence.mjs`는 초당 120회 물리 연산을 화면 주사율과 분리합니다.
+- `src/course.mjs`는 14가지 구간을 거리에 따라 섞고 점프 궤적과 속도에 따라 옥상 간격을 계산합니다. `src/run.mjs`와 `src/cadence.mjs`는 초당 120회 물리 연산을 화면 주사율과 분리하고, 90Hz나 144Hz처럼 딱 맞지 않는 화면에서는 두 계산 사이의 위치를 그립니다.
+- 치즈는 방문자의 GPU가 실시간으로 그립니다. `src/live/cat.frag`가 `model.html`의 3D 모델을 빠르게 고친 셰이더, `src/live/rig.mjs`가 뼈대와 자세, `src/live/live.mjs`가 그리는 순서입니다. 광선이 스치지 않는 부위는 계산하지 않고, 색이 평평한 곳은 절반 크기에서 한 번만 계산하며, 가만히 앉아 있을 때는 꼬리 부분만 다시 그립니다. 링크 페이지의 움직임은 `src/home/alive.mjs`, 게임의 움직임은 `src/toon/runner.mjs`에 있고 `cheese-live.js` 하나로 묶습니다.
+- WebGL 2가 없거나, GPU 흉내만 내거나, 한 장 그리는 시간이 길거나(링크 페이지 20ms, 게임 6ms), 프레임이 계속 밀리면 미리 구운 그림으로 바꿉니다. 그림은 그때만 내려받습니다.
+- 모델을 고칠 때는 `model.html`과 `src/live/`를 함께 고치고 그림도 다시 굽습니다. `npm run test:live`가 두 결과의 차이를 검사합니다.
 - `src/main.mjs`는 화면 전환과 입력, `src/web.mjs`는 브라우저 저장을 맡습니다.
 - `src/toon/scene.mjs`가 하늘과 건물, 발판, 치즈와 컷인을 합성합니다. `src/toon/city.mjs`는 서울 배경과 옥상을, `src/toon/ink.mjs`는 외곽선과 망점, 글자를, `src/toon/flights.mjs`는 게이지까지 날아가는 별을 그립니다. `src/sound.mjs`가 소리를 맡습니다. 화면이 계속 끊기면 캔버스 해상도를 두 단계까지 낮춥니다.
 - 게임의 치즈와 비둘기 그림, 노래는 `static/assets/`에 있고 게임을 열 때 내려받습니다. 노래는 소리를 켤 때만 받습니다. 그림을 받지 못하면 `cheese-rush.js`에 든 작은 치즈로 게임이 계속됩니다.
-- `tools/toon/model.html`이 3D 모델이고 `node tools/toon/bake.mjs plaid flower props cut-plaid cut-flower inline`이 Chromium으로 그림을 굽습니다. `inline`을 구운 뒤에는 `tools/toon/first.py`로 `cheese-rush.js`에 넣을 크기로 줄입니다. 게임 글꼴은 `tools/toon/font.py`로 필요한 글자만 남긴 Black Han Sans(SIL OFL 1.1, `src/toon/letters.LICENSE.txt`)입니다.
-- `node tools/toon/home.mjs`가 링크 페이지의 앉은 치즈와 꼬리, 표정, 고개 방향을 굽습니다(약 3분). 뒤에 `moves`나 `looks`를 붙이면 그 부분만 굽습니다. `node tools/toon/brand.mjs`는 같은 치즈로 탭 아이콘과 홈 화면 아이콘, 공유 카드를 만듭니다. 16픽셀 탭 아이콘은 줄이면 뭉개져서 한 점씩 따로 찍었습니다. 두 명령 모두 실행한 뒤 다시 빌드합니다.
+- `tools/toon/model.html`이 3D 모델이고 `node tools/toon/bake.mjs plaid flower props cut-plaid cut-flower inline`이 Chromium으로 그림을 굽습니다. 원본은 `tools/toon/raw/`에 생기고 `python3 tools/toon/pack.py`가 256색 무손실 WebP로 묶습니다. 이 그림체는 사진용 손실 압축보다 이쪽이 더 작고 선명합니다. `inline`을 구운 뒤에는 `tools/toon/first.py`로 `cheese-rush.js`에 넣을 크기로 줄입니다. 게임 글꼴은 `tools/toon/font.py`로 필요한 글자만 남긴 Black Han Sans(SIL OFL 1.1, `src/toon/letters.LICENSE.txt`)입니다.
+- `node tools/toon/home.mjs`가 링크 페이지의 앉은 치즈와 꼬리, 표정, 고개 방향을 굽습니다(약 3분). 뒤에 `moves`나 `looks`를 붙이면 그 부분만 굽습니다. `node tools/toon/brand.mjs`는 같은 치즈로 탭 아이콘과 홈 화면 아이콘, 공유 카드를 만듭니다. 실행한 뒤 `python3 tools/toon/pack.py icons`로 줄입니다. 16픽셀 탭 아이콘은 줄이면 뭉개져서 한 점씩 따로 찍었습니다. 두 명령 모두 실행한 뒤 다시 빌드합니다.
 - 링크 페이지 글꼴은 Bagel Fat One과 Gabarito(SIL OFL 1.1, `src/home/fonts.LICENSE.txt`)이고 `tools/toon/font-home.py`로 필요한 글자만 남깁니다. 이름이나 링크 이름에 새 글자가 들어가면 다시 만듭니다.
+- `/assets/`는 1년 동안 캐시합니다. 파일마다 내용에서 만든 버전이 주소에 붙으므로, 바뀐 파일만 다시 내려받습니다.
 - `npm run build`는 소스를 묶고 `static/`의 공개 파일을 복사합니다. 생성한 `dist/`를 소스와 함께 커밋합니다.
 
 다음 파일은 치즈 도감에서만 쓰는 예전 도트 그림입니다. 공개 페이지에는 들어가지 않습니다.

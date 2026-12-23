@@ -58,20 +58,21 @@ test('static profile, social card and public links stay in sync', () => {
   // The page is about the links. The game stays out of it until it is asked for.
   assert.doesNotMatch(html, /\brk-|PLAY|Cheese Rush/)
   const later = JSON.parse(html.match(/data-files='([^']+)'/)[1])
-  assert.deepEqual(Object.keys(later).sort(), ['game', 'looks', 'moves'])
+  assert.deepEqual(Object.keys(later).sort(), ['game', 'live', 'looks', 'moves'])
   for (const url of Object.values(later)) {
     assert.match(url, /^assets\/[\w-]+\.(?:webp|js)\?v=[0-9a-f]{12}$/)
     assert.ok(output.has(url.split('?')[0]), url)
   }
   assert.ok(brotliCompressSync(output.get('assets/cheese-rush.js')).length < 40 * 1024)
-  assert.ok(output.get('assets/cheese-sits.webp').length < 48 * 1024)
+  assert.ok(output.get('assets/cheese-sits.webp').length < 24 * 1024)
+  assert.ok(brotliCompressSync(output.get('assets/cheese-live.js')).length < 12 * 1024)
   // The game is only a game. Its gauge has one star per light.
   assert.doesNotMatch(game, /<a |<nav/)
   assert.equal(game.match(/<div class="rk-lights"[^>]*>((?:<i><\/i>)+)<\/div>/)[1].length / 7, LIGHTS)
   const art = JSON.parse(game.match(/data-art='([^']+)'/)[1])
-  assert.deepEqual(Object.keys(art).sort(), ['cut-flower', 'cut-plaid', 'flower', 'letters', 'plaid', 'props', 'song'])
+  assert.deepEqual(Object.keys(art).sort(), ['cut-flower', 'cut-plaid', 'flower', 'letters', 'live', 'plaid', 'props', 'song'])
   for (const url of Object.values(art)) {
-    assert.match(url, /^\/assets\/[\w-]+\.(?:webp|woff2|mp3)\?v=[0-9a-f]{12}$/)
+    assert.match(url, /^\/assets\/[\w-]+\.(?:webp|woff2|mp3|js)\?v=[0-9a-f]{12}$/)
     assert.ok(output.has(url.slice(1).split('?')[0]), url)
   }
   // What one visitor downloads for the game, without turning the sound on.
@@ -79,7 +80,7 @@ test('static profile, social card and public links stay in sync', () => {
     (sum, key) => sum + output.get(art[key].slice(1).split('?')[0]).length,
     0
   )
-  assert.ok(weight < 560 * 1024, 'Check the artwork budget')
+  assert.ok(weight < 300 * 1024, 'Check the artwork budget')
   assert.doesNotMatch(html + game, /[A-Z]+_(?:DATA|FONT|FILES|URL|REV)\b|GAME_(?:CSS|HTML)|\.getImageData\(/)
   assert.doesNotMatch(html, /noindex|nofollow/i)
   assert.ok(output.get('robots.txt').includes('Sitemap: ' + site + 'sitemap.xml'))

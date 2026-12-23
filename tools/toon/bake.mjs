@@ -1,8 +1,9 @@
 // Render the 3D Cheese, the pigeon, stars and paws to the sprite sheets the page
 // loads. Needs WebGL 2, so it runs in Chromium. Usage:
 //   node tools/toon/bake.mjs plaid flower props cut-plaid cut-flower inline
+// Then: python3 tools/toon/pack.py
 import { chromium } from 'playwright-core'
-import { writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const cat = (outfit) => {
@@ -99,10 +100,11 @@ for (const key of wanted.filter((k) => k !== 'inline')) {
     sheet.height = y + row
     const c = sheet.getContext('2d')
     for (const b of boxes) c.drawImage(b.k, b.l, b.t, b.w, b.h, ...frames[b.name].slice(0, 4))
-    return [sheet.toDataURL('image/webp', 0.78), frames]
+    return [sheet.toDataURL(), frames]
   }, width)
   const bytes = Buffer.from(url.split(',')[1], 'base64')
-  writeFileSync('static/assets/' + file + '.webp', bytes)
+  mkdirSync('tools/toon/raw', { recursive: true })
+  writeFileSync('tools/toon/raw/' + file + '.png', bytes)
   const map = existsSync(mapFile) ? JSON.parse(readFileSync(mapFile)) : {}
   // Both scarves share one layout, and so do both close-ups.
   if (!key.endsWith('flower')) Object.assign(map, frames)
