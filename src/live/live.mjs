@@ -165,6 +165,7 @@ export async function live(canvas, look, { patience = 2500, software = false } =
     gl.uniform1f(u.eyeL, face.eyes || 0)
     gl.uniform1f(u.eyeR, face.eyes || 0)
     gl.uniform1f(u.mouth, face.mouth || 0)
+    gl.uniform1f(u.tongue, face.tongue || 0)
     gl.uniform1f(u.tile, TILE)
     // Each round reads what the rounds before it have painted.
     for (const [i, name] of ['C', 'D', 'E'].entries()) {

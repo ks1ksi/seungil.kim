@@ -72,12 +72,22 @@ async function check(engine) {
       if (!phone) await page.mouse.move(5, 5)
       await page.waitForTimeout(1500)
 
-      // A treat thrown from the yellow is caught. The tail minds being touched,
+      // Treats asked for on the yellow are eaten. The tail minds being touched,
       // even where it hangs over a link, and the link still works.
       const spot = phone ? [40, 80] : [700, 60]
-      await (phone ? page.touchscreen.tap(...spot) : page.mouse.click(...spot))
-      await says('nom!')
-      await page.waitForTimeout(1200)
+      await page.evaluate(() => {
+        window.heard = new Set()
+        const words = document.querySelector('.cat span')
+        new MutationObserver(() => window.heard.add(words.textContent)).observe(words, { childList: true, characterData: true, subtree: true })
+      })
+      // Three throws bring all three treats, in any order.
+      for (let i = 0; i < 3; i++) {
+        await (phone ? page.touchscreen.tap(...spot) : page.mouse.click(...spot))
+        await page.waitForTimeout(1500)
+      }
+      assert.deepEqual(await page.evaluate(() => ['tuna!!', 'got it!', 'churu~'].filter((word) => !window.heard.has(word))), [])
+      await page.waitForFunction(() => !document.querySelector('.fx'))
+      await page.waitForTimeout(1100)
       const picture = await page.locator('.cat').boundingBox()
       const tail = [picture.x + picture.width * 0.17, picture.y + picture.height * 0.74]
       if (!phone) {
@@ -153,7 +163,7 @@ async function check(engine) {
       assert.ok(still.equals(await calm.screenshot()), 'Cheese holds still')
       await calm.mouse.click(40, 80)
       assert.equal(await calm.locator('.fx').count(), 0)
-      await calm.waitForFunction(() => document.querySelector('.cat .on')?.textContent === 'nom!')
+      await calm.waitForFunction(() => document.querySelector('.cat .on')?.textContent.match(/^(tuna!!|crunch!|churu~)$/))
       await context.close()
     }
     console.log(engine.name(), 'links first, purring, treats, tail, Cheese opens and closes the game, history, offline and reduced motion passed')

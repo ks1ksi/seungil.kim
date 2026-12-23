@@ -6,7 +6,7 @@ precision highp float;precision highp int;precision highp sampler2D;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 uniform vec2 R;uniform vec3 ro,ta;uniform float fov,dotS,day;uniform vec3 hip,chest,L[12],T[6],S[6],S2[6],HP,NK,NA,sun,rim;uniform mat3 HM;
 uniform vec4 B[10];
-uniform float eyeL,eyeR,mouth;uniform int outfit;
+uniform float eyeL,eyeR,mouth,tongue;uniform int outfit;
 // Three rounds. 0: one thick ray per tile finds where the cat can begin.
 // 1: half the size. 2: full size, where flat areas are copied from round 1 and
 // only lines, patterns and edges are measured again.
@@ -96,6 +96,7 @@ vec3 alb(vec3 p,float id,vec3 n,inout float fl){
     eye(c,vec2(h.z,h.y),1.,eyeR,fl);eye(c,vec2(h.z,h.y),-1.,eyeL,fl);
     vec2 q=vec2(az,h.y+.195);
     if(mouth>.05){vec2 w=vec2(h.z,h.y+.205);float mw=.15,mh=.17*mouth;float o=length(vec2(w.x/mw,(w.y)/mh));if(w.y<.012&&o<1.13){c=INK;fl=1.;}if(w.y<-.004&&o<.93){c=vec3(.62,.1,.2);if(length((w-vec2(0,-mh*.8))/vec2(mw*.72,mh*.5))<1.)c=vec3(1.,.47,.5);if(w.y>-.05&&abs(abs(w.x)-.085)<.022*(1.+w.y/.05))c=vec3(1);}}
+    if(tongue>.05){vec2 w=vec2(h.z,h.y+.205);float o=length(vec2(w.x/.066,w.y/(.035+.115*tongue)));if(w.y<.0&&o<1.22){c=INK;fl=1.;}if(w.y<.0&&o<1.){c=vec3(1.,.47,.5);if(abs(w.x)<.007&&o<.7)c=vec3(.86,.3,.38);}}
     float arc=abs(length((q-vec2(.066,.03))/vec2(1.,.9))-.066);if(q.y<.03&&arc<.0125&&q.x<.13){c=INK;fl=1.;}
     if(q.x<.011&&q.y>-.0&&q.y<.07){c=INK;fl=1.;}
    }

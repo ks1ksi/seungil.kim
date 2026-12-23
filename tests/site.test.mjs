@@ -95,3 +95,29 @@ test('static profile, social card and public links stay in sync', () => {
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [width, height])
   }
 })
+
+test('every picture of Cheese lies where its sheet has it', () => {
+  // Lossless WebP keeps its size in the first bytes after the signature.
+  const size = (name) => {
+    const bytes = output.get('assets/' + name)
+    assert.equal(bytes.toString('latin1', 12, 16), 'VP8L', name)
+    const bits = bytes.readUInt32LE(21)
+    return [(bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1]
+  }
+  const frames = JSON.parse(readFileSync('src/home/frames.json', 'utf8'))
+  for (const [sheet, mine] of [
+    ['cheese-looks.webp', (name) => /^g\d/.test(name)],
+    ['cheese-moves.webp', (name) => !/^g\d/.test(name)],
+  ]) {
+    const boxes = Object.entries(frames).filter(([name]) => mine(name))
+    const edge = (at, by) => Math.max(...boxes.map(([, box]) => box[at] + box[by]))
+    assert.deepEqual([edge(0, 4), edge(1, 5)], size(sheet), sheet)
+    for (const [i, [name, a]] of boxes.entries()) {
+      assert.ok(a[4] > 0 && a[5] > 0, name + ' has a size')
+      for (const [other, b] of boxes.slice(i + 1)) {
+        const apart = a[0] + a[4] <= b[0] || b[0] + b[4] <= a[0] || a[1] + a[5] <= b[1] || b[1] + b[5] <= a[1]
+        assert.ok(apart, name + ' covers ' + other)
+      }
+    }
+  }
+})

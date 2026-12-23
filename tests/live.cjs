@@ -120,7 +120,7 @@ async function onPage(browser, origin) {
   await page.waitForTimeout(400)
   assert.notEqual(left, await look(), 'the tail sways')
   await page.mouse.click(330, 20)
-  await says('nom!')
+  await page.waitForFunction(() => /^(tuna!!|got it!|churu~)$/.test(document.querySelector('.cat .on')?.textContent))
   assert.ok(!asked.some((path) => /moves|looks/.test(path)), 'a live Cheese needs no pictures')
 
   // The game keeps the live Cheese, and both survive a lost GPU.

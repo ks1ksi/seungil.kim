@@ -1,8 +1,22 @@
-const { pathToFileURL } = require('node:url')
+const { createServer } = require('node:http')
+const { readFileSync } = require('node:fs')
+const { extname, join, normalize } = require('node:path')
 const assert = require('node:assert/strict')
 const pw = require('playwright-core')
 // The game sits behind the cat. #cheese opens it directly.
-const url = (process.argv[2] || pathToFileURL(process.cwd() + '/dist/index.html').href) + '#cheese'
+let url
+// Chromium can lose the storage of a file: page on reload when the machine is
+// busy, so the page comes from a server, as it does for visitors.
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml' }
+const server = createServer((req, res) => {
+  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname))
+  try {
+    const body = readFileSync(join('dist', path === '/' ? 'index.html' : path))
+    res.writeHead(200, { 'Content-Type': types[extname(path) || '.html'] || 'application/octet-stream' }).end(body)
+  } catch {
+    res.writeHead(404).end()
+  }
+})
 const seed = 75641872
 
 // Use only public controls, with an identical random seed in all engines.
@@ -49,6 +63,8 @@ async function course(engine, phone, jumps) {
     await page.keyboard.press('c')
     assert.equal(await el('#skyline-cat').getAttribute('data-scarf'), 'plaid')
     await touch('.rk-scarf')
+    assert.equal(await el('#skyline-cat').getAttribute('data-scarf'), 'flower')
+    assert.equal(await page.evaluate(() => localStorage['seoul-rooftops-cheese-scarf-v1']), 'flower')
     await touch('.rk-sound')
     assert.equal(await el('.rk-sound').getAttribute('aria-pressed'), 'true')
     await touch('.rk-sound')
@@ -145,11 +161,18 @@ async function course(engine, phone, jumps) {
     game.step(STEP)
   }
   assert.equal(game.status, 'running')
+  await new Promise((done) => server.listen(0, '127.0.0.1', done))
+  url = (process.argv[2] || 'http://127.0.0.1:' + server.address().port + '/') + '#cheese'
   for (const engine of ['chromium', 'webkit', 'firefox']) {
     await course(engine, false, jumps)
     await course(engine, true, jumps)
   }
-})().catch((e) => {
-  console.error(e)
-  process.exitCode = 1
-})
+})()
+  .catch((e) => {
+    console.error(e)
+    process.exitCode = 1
+  })
+  .finally(() => {
+    server.close()
+    server.closeAllConnections()
+  })

@@ -145,8 +145,6 @@ function spot(x, y) {
 }
 const shapes = {
   heart: '<path fill="#f74f86" d="M12 21L3.5 12.5Q0 7 5 4Q9.5 2 12 7Q14.5 2 19 4Q24 7 20.5 12.5Z"/>',
-  fish: '<path fill="#46c8e8" d="M15 12L22 7V17Z"/><path fill="#46c8e8" d="M2 12Q9 4 17 12Q9 20 2 12Z"/><circle cx="6.5" cy="11" r=".6"/>',
-  crumb: '<circle fill="#46c8e8" cx="12" cy="12" r="8"/>',
   z: '<path fill="none" stroke-width="4" stroke-linecap="round" d="M6 5H18L6 19H18"/>',
 }
 function sprite(kind, size) {
@@ -157,15 +155,15 @@ function sprite(kind, size) {
   home.append(svg)
   return svg
 }
-function puff(kind, x, y, { x: dx = 0, y: dy = -60, size = 24, time = 900 } = {}) {
+function puff(kind, x, y, { x: dx = 0, y: dy = -60, size = 24, time = 900, spin = 0 } = {}) {
   if (calm.matches || !home.animate || home.querySelectorAll('.fx').length > 24) return
   const svg = sprite(kind, size)
   const from = `translate(${x}px, ${y}px)`
   svg.animate(
     [
       { transform: from + ' scale(.3)', opacity: 0 },
-      { transform: `translate(${x + dx * 0.3}px, ${y + dy * 0.3}px) scale(1)`, opacity: 1, offset: 0.25 },
-      { transform: `translate(${x + dx}px, ${y + dy}px) scale(.9)`, opacity: 0 },
+      { transform: `translate(${x + dx * 0.3}px, ${y + dy * 0.3}px) rotate(${spin * 0.3}deg) scale(1)`, opacity: 1, offset: 0.25 },
+      { transform: `translate(${x + dx}px, ${y + dy}px) rotate(${spin}deg) scale(.9)`, opacity: 0 },
     ],
     { duration: time, easing: 'ease-out' }
   ).onfinish = () => svg.remove()
@@ -247,33 +245,31 @@ function touchTail(x, y, reach = 0.075) {
 
 // Throw a treat from anywhere on the yellow part.
 const header = home.querySelector('header')
+// The menu comes with the live Cheese. Until then nothing can be served.
+let serve
+const hands = {
+  shape: Object.assign(sprite, { all: shapes }),
+  say,
+  perform,
+  puff,
+  spot,
+  look,
+  lookAhead,
+  moving: () => !calm.matches && !!home.animate,
+  // The end of every meal. After the sixth, Cheese needs a nap.
+  glad(text) {
+    meals++
+    busy = now()
+    const full = meals % 6 === 0
+    say(full ? 'full!' : text, full ? 1800 : 1000)
+    perform(['smile'], full ? 1500 : 900)
+    if (full) setTimeout(() => now() > act.until && (busy = now() - 1e6), 1700)
+  },
+}
 function feed(x, y) {
   stir(true)
-  const eat = () => {
-    meals++
-    const full = meals % 6 === 0
-    say(full ? 'full!' : ['yum!', 'nom!', 'more?'][meals % 3], full ? 1800 : 1000)
-    perform(['chew', 'smile'], 130, full ? 1500 : 900)
-    for (const i of [-1, 0, 1]) puff('crumb', ...spot(0.58, 0.44), { x: i * 34, y: 26 - 12 * Math.abs(i), size: 7, time: 450 })
-    if (full) setTimeout(() => (busy = now() - 1e6), 1700)
-  }
-  if (calm.matches || !home.animate) return eat()
-  look(x, y)
-  const [mx, my] = spot(0.58, 0.41)
-  const fish = sprite('fish', 46)
-  const top = Math.min(y, my) - 60 - Math.abs(mx - x) * 0.12
-  const path = Array.from({ length: 13 }, (_, i) => {
-    const p = i / 12
-    const a = (1 - p) ** 2
-    const b = 2 * p * (1 - p)
-    return { transform: `translate(${a * x + b * ((x + mx) / 2) + p * p * mx}px, ${a * y + b * top + p * p * my}px) rotate(${p * 540}deg) scale(${1 - 0.35 * p})` }
-  })
-  setTimeout(() => now() > act.until && perform(['reach'], 460), 340)
-  fish.animate(path, { duration: 680, easing: 'linear' }).onfinish = () => {
-    fish.remove()
-    lookAhead()
-    eat()
-  }
+  serve ??= window.cheeseTreats?.(hands)
+  serve?.(x, y)
 }
 header.addEventListener('click', (e) => {
   if (button.contains(e.target) || onTail || !ready() || String(window.getSelection())) return

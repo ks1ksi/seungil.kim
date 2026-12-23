@@ -25,6 +25,11 @@ const small = [
     reach: ['paw:[.62,.95,.34],roll:-.1', 'mouth:.9'],
     chew: ['hp:-.05', 'eyeL:1,eyeR:1,mouth:.45'],
     shock: ['yaw:1.42,hp:-.04', 'eyeL:3,eyeR:3,mouth:.5'],
+    want: ['hp:.07', 'mouth:.85'],
+    dip0: ['low:.36,hp:-.40,roll:.05', 'eyeL:1,eyeR:1,mouth:.6'],
+    dip1: ['low:.3,hp:-.32,roll:-.07', 'eyeL:1,eyeR:1,mouth:.1'],
+    lick0: ['hp:.07,roll:.09', 'eyeL:1,eyeR:1,tongue:1'],
+    lick1: ['roll:.04', 'eyeL:1,eyeR:1,tongue:.25'],
     yawn: ['hp:.16,roll:.06', 'eyeL:2,eyeR:2,mouth:1.35'],
     doze: ['low:.2,hp:-.2,roll:.12', 'eyeL:2,eyeR:2'],
     wave0: ['paw:[.58,.98,.52],roll:-.14', 'mouth:.6'],
@@ -66,6 +71,8 @@ async function sheet(list, file, whole) {
             box[3] = Math.max(box[3], y + 2)
           }
     }
+    // Looking straight ahead is the still picture itself and changes nothing.
+    for (const box of Object.values(boxes)) if (box[2] <= box[0]) box.splice(0, 4, 0, 0, 2, 2)
     const place = []
     let x = 0,
       y = 0,

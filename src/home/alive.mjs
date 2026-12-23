@@ -9,7 +9,7 @@ const TAIL = [62, 670, 178, 190]
 // Slower than this for one whole Cheese, and the prepared pictures win.
 const LIMIT = 20
 const BREATH = 5
-const rest = { yaw: 0, hp: 0, roll: 0, low: 0, reach: 0, px: 0.62, py: 0.95, pz: 0.34, mouth: 0 }
+const rest = { yaw: 0, hp: 0, roll: 0, low: 0, reach: 0, px: 0.62, py: 0.95, pz: 0.34, mouth: 0, tongue: 0 }
 const acts = {
   blink: { eyes: 2 },
   smile: { roll: -0.1, eyes: 1, mouth: 1 },
@@ -18,13 +18,18 @@ const acts = {
   reach: { reach: 1, roll: -0.1, mouth: 0.9 },
   chew: { hp: -0.07, eyes: 1, mouth: 0.45 },
   shock: { yaw: 0.27, hp: -0.06, eyes: 3, mouth: 0.5 },
+  want: { hp: 0.05, mouth: 0.85, eyes: 0 },
+  dip0: { low: 0.36, hp: -0.42, roll: 0.05, eyes: 1, mouth: 0.6 },
+  dip1: { low: 0.3, hp: -0.34, roll: -0.07, eyes: 1, mouth: 0.1 },
+  lick0: { hp: 0.05, roll: 0.09, eyes: 1, tongue: 1 },
+  lick1: { hp: -0.02, roll: 0.04, eyes: 1, tongue: 0.25 },
   yawn: { hp: 0.14, roll: 0.06, eyes: 2, mouth: 1.35 },
   doze: { low: 0.2, hp: -0.22, roll: 0.12, eyes: 2 },
   wave0: { reach: 1, px: 0.56, py: 1, pz: 0.52, roll: -0.14, mouth: 0.6 },
   wave1: { reach: 1, px: 0.74, py: 0.84, pz: 0.6, roll: -0.06, mouth: 0.6 },
 }
 // How quickly each value follows, as a spring that never overshoots much.
-const speed = { reach: 17, px: 20, py: 20, pz: 20, mouth: 26, low: 5, yaw: 9, hp: 9, roll: 9 }
+const speed = { reach: 17, px: 20, py: 20, pz: 20, mouth: 26, tongue: 24, low: 9, yaw: 9, hp: 9, roll: 9 }
 
 // Read tells what is going on: { act, aim: [x, y], tail, calm, asleep }.
 window.cheeseLive = async (canvas, width, read, fail, { software } = {}) => {
@@ -45,7 +50,7 @@ window.cheeseLive = async (canvas, width, read, fail, { software } = {}) => {
   const paint = (eyes, sway, lag, breath, time, box) =>
     gpu.draw(
       perch({ ...now, yaw: 1.15 + now.yaw, hp: 0.02 + now.hp, paw: [now.px, now.py, now.pz], sway, lag, breath, wind: breath ? 0.5 : 0, time }),
-      { eyes, mouth: now.mouth },
+      { eyes, mouth: now.mouth, tongue: now.tongue },
       box,
     )
   if (!gpu.resize(width())) return (gpu.quit(), null)
