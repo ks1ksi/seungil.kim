@@ -119,7 +119,7 @@ test('treat and fish effects award each pickup once and expire in game time', ()
   assert.equal(g.score, 4)
 })
 
-test('six distinct stars give one timed round, pause freezes it and fish cannot refill it', () => {
+test('ten distinct stars give one timed round, pause freezes it and fish cannot refill it', () => {
   const dimmed = []
   const g = new Rooftops((type, n) => {
     if (type === 'dim') dimmed.push(n)
@@ -150,7 +150,7 @@ test('six distinct stars give one timed round, pause freezes it and fish cannot 
     g.step(STEP)
   }
   assert.equal(g.bonus, 0)
-  assert.deepEqual(dimmed, [5, 4, 3, 2, 1, 0])
+  assert.deepEqual(dimmed, Array.from({ length: LIGHTS }, (_, i) => LIGHTS - 1 - i))
   const score = g.score
   grab()
   assert.equal(g.score, score + 1)

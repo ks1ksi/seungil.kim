@@ -1,8 +1,9 @@
-// Render Cheese on the ledge of the link page. Usage: node tools/toon/home.mjs
+// Render Cheese on the ledge of the link page.
+// Usage: node tools/toon/home.mjs [moves] [looks]. Without a name it bakes both.
 // One full picture, then only the pixels that change: the swaying tail, a
 // blink, a smile, and a grid of head turns for people with a mouse.
 import { chromium } from 'playwright-core'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 
 const W = 880
 const H = 930
@@ -15,6 +16,18 @@ const small = [
   ...[-1, -0.75, -0.5, -0.25, 0.25, 0.5, 0.75, 1].map((k) => ['tail' + k, `draw({...ledge(${k},{${front}}),${look}},${W},${H})`]),
   ['blink', `draw({...ledge(0,{${front}}),${look},eyeL:2,eyeR:2},${W},${H})`],
   ['smile', `draw({...ledge(0,{${front},roll:-.1}),${look},eyeL:1,eyeR:1,mouth:1},${W},${H})`],
+  // Petted, fed, startled, sleepy, and a paw for hello.
+  ...Object.entries({
+    purr0: ['roll:-.22', 'eyeL:1,eyeR:1'],
+    purr1: ['roll:.16,hp:.12', 'eyeL:1,eyeR:1'],
+    reach: ['paw:[.62,.95,.34],roll:-.1', 'mouth:.9'],
+    chew: ['hp:-.05', 'eyeL:1,eyeR:1,mouth:.45'],
+    shock: ['yaw:1.42,hp:-.04', 'eyeL:3,eyeR:3,mouth:.5'],
+    yawn: ['hp:.16,roll:.06', 'eyeL:2,eyeR:2,mouth:1.35'],
+    doze: ['low:.2,hp:-.2,roll:.12', 'eyeL:2,eyeR:2'],
+    wave0: ['paw:[.58,.98,.52],roll:-.14', 'mouth:.6'],
+    wave1: ['paw:[.72,.86,.60],roll:-.06', 'mouth:.6'],
+  }).map(([name, [body, face]]) => [name, `draw({...ledge(0,{${front},${body}}),${look},${face}},${W},${H})`]),
 ]
 const gaze = tilts.flatMap((hp, j) =>
   turns.map((yaw, i) => ['g' + j + i, `draw({...ledge(0,{yaw:${yaw},hp:${hp}}),${look}},${W},${H})`])
@@ -23,7 +36,9 @@ const browser = await chromium.launch({
   executablePath: chromium.executablePath(),
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 })
-const frames = {}
+const wanted = process.argv.slice(2)
+const want = (name) => !wanted.length || wanted.includes(name)
+const frames = JSON.parse(readFileSync('src/home/frames.json', 'utf8'))
 async function sheet(list, file, whole) {
   const page = await browser.newPage()
   page.on('pageerror', (e) => console.error(e))
@@ -34,10 +49,10 @@ async function sheet(list, file, whole) {
     const { width: w, height: h } = base
     const pixels = (k) => k.getContext('2d').getImageData(0, 0, w, h).data
     const a = pixels(base)
-    // Frames of one kind share a box, so any of them can follow any other.
+    // The whole tail shares a box, because its frames meet the still picture.
     const boxes = {}
     for (const [name, k] of done) {
-      const kind = name.startsWith('tail') ? 'tail' : 'head'
+      const kind = name.startsWith('tail') ? 'tail' : name
       const b = pixels(k)
       const box = (boxes[kind] ??= [w, h, 0, 0])
       for (let y = 0, i = 0; y < h; y++)
@@ -54,7 +69,7 @@ async function sheet(list, file, whole) {
       y = 0,
       row = 0
     for (const [name, k] of done) {
-      const [l, t, r, b] = boxes[name.startsWith('tail') ? 'tail' : 'head']
+      const [l, t, r, b] = boxes[name.startsWith('tail') ? 'tail' : name]
       if (x + r - l > 2400) (x = 0), (y += row), (row = 0)
       place.push([name, k, x, y, l, t, r - l, b - t])
       x += r - l
@@ -81,7 +96,10 @@ async function sheet(list, file, whole) {
   if (whole) save(whole, still)
   await page.close()
 }
-await Promise.all([sheet(small, 'cheese-moves.webp', 'cheese-sits.webp'), sheet(gaze, 'cheese-looks.webp')])
+await Promise.all([
+  want('moves') && sheet(small, 'cheese-moves.webp', 'cheese-sits.webp'),
+  want('looks') && sheet(gaze, 'cheese-looks.webp'),
+])
 await browser.close()
 writeFileSync('src/home/frames.json', JSON.stringify(frames))
 console.log(JSON.stringify(frames).slice(0, 400))

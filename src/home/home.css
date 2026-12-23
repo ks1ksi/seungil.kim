@@ -101,7 +101,8 @@ body {
   background: none;
   cursor: pointer;
   pointer-events: auto;
-  touch-action: manipulation;
+  /* One finger strokes Cheese. Two still zoom the page. */
+  touch-action: pinch-zoom;
   -webkit-tap-highlight-color: transparent;
 }
 .cat span {
@@ -112,6 +113,8 @@ body {
   border-radius: 1.3em 1.3em 0.2em;
   color: #fff;
   background: var(--ink);
+  box-shadow: 0 0 0 3px #ffd33d;
+  white-space: nowrap;
   font-weight: 800;
   font-size: clamp(15px, calc(var(--name) * 0.12), 28px);
   line-height: 1;
@@ -120,9 +123,27 @@ body {
   transform-origin: 100% 100%;
   transition: 0.16s ease-out;
 }
-.cat button:focus-visible ~ span {
+.cat .on {
   opacity: 1;
   transform: none;
+}
+/* Treats, hearts and dreams. They never take a click. */
+.fx {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  width: var(--fx);
+  margin: calc(var(--fx) / -2);
+  pointer-events: none;
+}
+.home .fx {
+  width: var(--fx);
+  overflow: visible;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  filter: drop-shadow(1.5px 0 #fff) drop-shadow(-1.5px 0 #fff) drop-shadow(0 1.5px #fff) drop-shadow(0 -1.5px #fff);
 }
 .home a {
   display: grid;
@@ -189,15 +210,23 @@ body {
   outline-color: #fff;
 }
 @media (hover: hover) {
-  .cat button:hover ~ span {
-    opacity: 1;
-    transform: none;
-  }
   .home a:hover b {
     transform: translateX(0.32em);
   }
   .home a:hover svg {
     transform: translate(4px, -4px);
+  }
+}
+/* On a phone the speech bubble fits between the name and Cheese. */
+@media (max-width: 759px) and (min-height: 501px) {
+  .cat span {
+    top: 40%;
+  }
+}
+@media (hover: hover) {
+  /* The cheese-yellow part of the page is where treats can be thrown. */
+  .playful header {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 24 24' stroke='%2324103f' stroke-width='2' stroke-linejoin='round'%3E%3Cpath fill='%2346c8e8' d='M15 12L22 7V17Z'/%3E%3Cpath fill='%2346c8e8' d='M2 12Q9 4 17 12Q9 20 2 12Z'/%3E%3Ccircle cx='6.5' cy='11' r='.6'/%3E%3C/svg%3E") 16 16, auto;
   }
 }
 @media (min-width: 760px) {

@@ -4,8 +4,8 @@
 import string, sys
 from fontTools.ttLib import TTFont
 from fontTools import subset
-# The letters on the page now, and every digit and lowercase letter for later.
-label = 'BlogGitHubLinkedInInstagramsolved.acEmailmeow?'
+# Capitals of the links and the name, and every lowercase letter for what Cheese says.
+label = 'BGHLIE' + string.ascii_lowercase + ' .!?~'
 text = 'SK' + string.ascii_lowercase + string.digits + ' .@/-'
 for path, letters, out in zip(sys.argv[1:4], ('Seungil Km', label, text), ('name', 'label', 'text')):
     font = TTFont(path)

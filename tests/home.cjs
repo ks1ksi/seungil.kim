@@ -30,9 +30,12 @@ async function check(engine) {
       assert.ok(!asked.some((u) => /cheese-rush|props|\.mp3/.test(u)), 'the game was fetched too early')
       // The head turns only follow a mouse, so a phone never downloads them.
       if (engine === chromium) assert.equal(asked.some((u) => /cheese-looks/.test(u)), !phone)
+      // Cheese says hello once, then looks around.
+      await page.locator('.cat .on').waitFor({ state: 'attached' })
+      await page.waitForTimeout(2000)
       if (!phone) {
-        const box = await page.locator('.cat').boundingBox()
-        const face = { x: box.x + box.width * 0.3, y: box.y + box.height * 0.12, width: box.width * 0.55, height: box.height * 0.36 }
+        const area = await page.locator('.cat').boundingBox()
+        const face = { x: area.x + area.width * 0.3, y: area.y + area.height * 0.12, width: area.width * 0.55, height: area.height * 0.36 }
         const views = []
         for (const move of [() => page.mouse.move(20, 780), () => page.mouse.move(1270, 780), () => cat.hover()]) {
           await move()
@@ -41,6 +44,51 @@ async function check(engine) {
         }
         assert.equal(new Set(views).size, 3, 'Cheese looks around and smiles')
       }
+
+      // Stroking Cheese makes it purr and is not a press.
+      const speech = page.locator('.cat span')
+      const says = (text) => page.waitForFunction((t) => document.querySelector('.cat .on')?.textContent === t, text)
+      const box = await cat.boundingBox()
+      const [x, y] = [box.x + box.width / 2, box.y + box.height * 0.35]
+      const stroke = async () => {
+        // A finger or a held button, moved over the fur. Real pointer events
+        // from the browser are covered by hand; the order here is the same.
+        await cat.evaluate(async (button, [x, y, touch]) => {
+          const send = (type, dx) =>
+            button.dispatchEvent(new PointerEvent(type, { clientX: x + dx, clientY: y, pointerType: touch ? 'touch' : 'mouse', isPrimary: true, bubbles: true }))
+          send('pointerdown', 0)
+          for (let i = 1; i < 40; i++) {
+            send('pointermove', button.clientWidth * 0.3 * Math.sin(i / 2))
+            await new Promise((done) => setTimeout(done, 12))
+          }
+          send('pointerup', 0)
+          button.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }))
+        }, [x, y, phone])
+      }
+      await stroke()
+      await says('purr~')
+      assert.equal(await home.isVisible(), true)
+      assert.equal(new URL(page.url()).hash, '')
+      if (!phone) await page.mouse.move(5, 5)
+      await page.waitForTimeout(1500)
+
+      // A treat thrown from the yellow is caught. The tail minds being touched,
+      // even where it hangs over a link, and the link still works.
+      const spot = phone ? [40, 80] : [700, 60]
+      await (phone ? page.touchscreen.tap(...spot) : page.mouse.click(...spot))
+      await says('nom!')
+      await page.waitForTimeout(1200)
+      const picture = await page.locator('.cat').boundingBox()
+      const tail = [picture.x + picture.width * 0.17, picture.y + picture.height * 0.74]
+      if (!phone) {
+        await page.mouse.move(...tail)
+        await says('hey!')
+        assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).closest('a')?.className, tail), 'blog')
+        await page.mouse.move(5, 5)
+        await page.waitForTimeout(1000)
+      }
+      assert.equal(await home.isVisible(), true)
+      assert.ok((await speech.getAttribute('aria-hidden')) === 'true')
 
       // In through the cat, out by the button, Escape or the browser itself.
       await press()
@@ -103,9 +151,12 @@ async function check(engine) {
       const still = await calm.screenshot()
       await calm.waitForTimeout(700)
       assert.ok(still.equals(await calm.screenshot()), 'Cheese holds still')
+      await calm.mouse.click(40, 80)
+      assert.equal(await calm.locator('.fx').count(), 0)
+      await calm.waitForFunction(() => document.querySelector('.cat .on')?.textContent === 'nom!')
       await context.close()
     }
-    console.log(engine.name(), 'links first, Cheese opens and closes the game, history, offline and reduced motion passed')
+    console.log(engine.name(), 'links first, purring, treats, tail, Cheese opens and closes the game, history, offline and reduced motion passed')
   } finally {
     await browser.close()
   }

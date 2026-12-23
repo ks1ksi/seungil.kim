@@ -8,7 +8,8 @@ import { createSound } from './sound.mjs'
 export function mount({ record, outfit, novice = false, onBest, onOutfit, onLearned = () => {}, onLeave }) {
   const root = document.getElementById('skyline-cat')
   const $ = (selector) => root.querySelector(selector)
-  const links = [...root.querySelectorAll('nav a')]
+  const gauge = $('.rk-lights')
+  const lights = [...gauge.children]
   const stage = $('.rk-stage')
   const action = $('.rk-action')
   const cheese = $('.rk-cheese')
@@ -23,7 +24,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     $('.rk-finish p').lang = 'ko'
     $('#rk-manual').lang = 'ko'
     $('#rk-manual').textContent =
-      '화면을 누르거나 스페이스로 점프하고 공중에서 한 번 더 뛰어보세요. 별 여섯 개를 모으면 필살기가 나가고 아래 불빛이 다 꺼질 때까지 별 점수가 두 배가 돼요. 끝에서 아슬아슬하게 뛰면 PERFECT로 1점을 더 얻어요. 생선 도둑 비둘기가 나타나면 별을 모아 물리치세요. 떨어지거나 부딪히면 게임이 끝나요. 화면을 누르거나 R로 재시작, C로 목도리 교체, P로 일시정지, Esc로 처음으로 돌아갈 수 있어요.'
+      '화면을 누르거나 스페이스로 점프하고 공중에서 한 번 더 뛰어보세요. 별 열 개를 모으면 필살기가 나가고 아래 별이 다 꺼질 때까지 별 점수가 두 배가 돼요. 끝에서 아슬아슬하게 뛰면 PERFECT로 1점을 더 얻어요. 생선 도둑 비둘기가 나타나면 별을 모아 물리치세요. 떨어지거나 부딪히면 게임이 끝나요. 화면을 누르거나 R로 재시작, C로 목도리 교체, P로 일시정지, Esc로 처음으로 돌아갈 수 있어요.'
   }
   const words = (kr, en) => (ko ? kr : en)
   const notice = $('[role=status]')
@@ -50,7 +51,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   let target = 0,
     lessons = 0
   const valid = (n) => Number.isFinite(n) && n > 0
-  const flights = new Flights(root, links, (i) => {
+  const flights = new Flights(root, lights, (i) => {
     if (motion) sound.effect('arrive', i + 1)
   })
   const active = () => run.status === 'running'
@@ -176,6 +177,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     const over = run.status === 'over'
     root.dataset.mode = run.paused ? 'paused' : run.status
     course.hidden = !active()
+    gauge.hidden = title
     menu.hidden = play
     $('h1').hidden = !title
     $('.rk-job').hidden = !title
@@ -210,7 +212,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   }
   function event(name, point) {
     if (name === 'dim') {
-      links[point].removeAttribute('data-lit')
+      lights[point].removeAttribute('data-lit')
       if (!point) course.removeAttribute('data-double')
       return
     }
@@ -356,17 +358,13 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   cheese.addEventListener('click', changeOutfit)
   scarf.addEventListener('click', changeOutfit)
   speaker.addEventListener('click', () => speaker.setAttribute('aria-pressed', String(sound.toggle())))
-  // A mouse click on a setting or link must not consume the next spacebar jump.
+  // A mouse click on a setting must not consume the next spacebar jump.
   // Deliberate keyboard focus still activates each native button normally.
-  for (const button of [cheese, speaker, scarf, pause, home, ...links]) {
+  for (const button of [cheese, speaker, scarf, pause, home]) {
     button.addEventListener('click', (e) => {
       if (e.detail > 0 && document.activeElement === button) action.focus({ preventScroll: true })
     })
   }
-  for (const a of links)
-    a.addEventListener('click', () => {
-      if (active() && !run.paused) togglePause()
-    })
   document.addEventListener('keydown', (ev) => {
     if (ev.altKey || ev.metaKey || ev.ctrlKey || ev.isComposing || quiet()) return
     // A held Enter repeats native clicks. One press is one jump, as with Space.
@@ -416,7 +414,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   })
   panels()
   if (!window.ResizeObserver) resize()
-  // Paint the links and the title before asking for any artwork.
+  // Paint the title before asking for any artwork.
   requestAnimationFrame(() =>
     setTimeout(() => {
       scene.load()

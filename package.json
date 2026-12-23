@@ -15,7 +15,8 @@
     "verify:play": "node tests/home.cjs https://seungil.kim/ && node tests/browser.cjs https://seungil.kim/ && node tests/access.cjs https://seungil.kim/",
     "standalone": "node tools/build.mjs --standalone",
     "studio": "node tools/studio.mjs",
-    "bench": "node tools/bench.mjs"
+    "bench": "node tools/bench.mjs",
+    "balance": "node tools/balance.mjs"
   },
   "engines": {
     "node": ">=20"

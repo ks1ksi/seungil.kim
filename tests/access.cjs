@@ -30,8 +30,8 @@ async function inspect(engine) {
     await page.keyboard.press('Space')
     await page.clock.runFor(505)
     assert.equal(await mode(), 'running')
-    assert.equal(await el('.rk-links [data-lit]').count(), 1)
-    assert.equal(await el('.rk-links [data-catch]').count(), 0)
+    assert.equal(await el('.rk-lights [data-lit]').count(), 1)
+    assert.equal(await el('.rk-lights [data-catch]').count(), 0)
     await page.setViewportSize({ width: 844, height: 390 })
     await page.clock.runFor(300)
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
@@ -57,8 +57,8 @@ async function inspect(engine) {
     await page.clock.runFor(406)
     await page.setViewportSize({ width: 360, height: 700 })
     await page.clock.runFor(920)
-    assert.equal(await el('.rk-links a[data-lit]').count(), 1)
-    assert.equal(await el('.rk-links a[data-catch]').count(), 0)
+    assert.equal(await el('.rk-lights [data-lit]').count(), 1)
+    assert.equal(await el('.rk-lights [data-catch]').count(), 0)
     await page.clock.runFor(3900)
     assert.equal(await mode(), 'over')
     await page.evaluate(() => document.querySelector('.rk-action').click())
@@ -107,18 +107,14 @@ async function inputs(engine) {
     )
     assert.deepEqual(handled, [true, true])
 
-    // Returning from a clicked link, Space resumes. Keyboard focus stays put.
-    await page.evaluate(() => {
-      for (const a of document.querySelectorAll('.rk-links a')) a.addEventListener('click', (e) => e.preventDefault())
-    })
-    await el('.rk-blog').click()
+    // A setting clicked with the mouse leaves Space to the jump.
+    await el('.rk-sound').click()
+    assert.equal(await el('.rk-sound').getAttribute('aria-pressed'), 'true')
+    await page.keyboard.press('p')
     assert.equal(await mode(), 'paused')
     await page.keyboard.press('Space')
     assert.equal(await mode(), 'running')
-    await el('.rk-blog').focus()
-    await page.keyboard.press('Enter')
-    assert.equal(await mode(), 'paused')
-    assert.equal(await el('.rk-blog').evaluate((a) => a === document.activeElement), true)
+    assert.equal(await el('.rk-sound').getAttribute('aria-pressed'), 'true')
 
     // Holding Enter is a single press.
     await page.keyboard.press('Escape')
@@ -183,7 +179,7 @@ async function inputs(engine) {
       assert.equal(await phone.locator('.rk-sky').evaluate((canvas) => canvas.width), expected)
       await phone.close()
     }
-    console.log(engine.name(), 'newcomer tip, sharp canvas, second finger, links, held Enter and pause after a loss passed')
+    console.log(engine.name(), 'newcomer tip, sharp canvas, second finger, settings, held Enter and pause after a loss passed')
   } finally {
     await b.close()
   }

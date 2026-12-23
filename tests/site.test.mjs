@@ -18,7 +18,7 @@ test('dist ships exactly the compiled site, with no stray local files', () => {
   for (const [path, expected] of output)
     assert.ok(readFileSync('dist/' + path).equals(expected), path + ' is stale. Run npm run build')
   assert.doesNotMatch(html, /\b(?:localhost|file:\/\/|window\.openai|data-world=|planet\.frag)\b/)
-  assert.ok(brotliCompressSync(html).length < 14 * 1024, 'Check initial load budget')
+  assert.ok(brotliCompressSync(html).length < 16 * 1024, 'Check initial load budget')
   assert.doesNotMatch(html, /<script[^>]+\bsrc=|<link[^>]+rel="(?:stylesheet|preload)"/i)
   const offline = render({ standalone: true })
   assert.doesNotMatch(offline, /<link[^>]+href="\/?(?:assets\/|site\.webmanifest|favicon|apple-touch-icon)/)
@@ -34,11 +34,10 @@ test('static profile, social card and public links stay in sync', () => {
   assert.equal(meta.mainEntity.jobTitle, 'Software Engineer')
   const links = Array.from(html.matchAll(/<a [^>]*href="([^"]+)"/g), (m) => m[1])
   assert.equal(new Set(links).size, 6)
-  const hrefs = [...links]
-  assert.equal(links.length, LIGHTS)
+  assert.equal(links.length, 6)
   // The printed address must name the destination it opens.
   const shown = Array.from(html.matchAll(/<small>([^<]+)<\/small>/g), (m) => m[1])
-  assert.equal(shown.length, LIGHTS)
+  assert.equal(shown.length, 6)
   for (const [i, text] of shown.entries()) assert.ok(links[i].includes(text.replace(/^@/, '')), text)
   assert.equal(links.pop(), 'mailto:me@ks1ksi.io')
   assert.deepEqual(links, meta.mainEntity.sameAs)
@@ -66,8 +65,9 @@ test('static profile, social card and public links stay in sync', () => {
   }
   assert.ok(brotliCompressSync(output.get('assets/cheese-rush.js')).length < 40 * 1024)
   assert.ok(output.get('assets/cheese-sits.webp').length < 48 * 1024)
-  // The same six destinations wait inside the game.
-  assert.deepEqual(Array.from(game.matchAll(/<a [^>]*href="([^"]+)"/g), (m) => m[1]), hrefs)
+  // The game is only a game. Its gauge has one star per light.
+  assert.doesNotMatch(game, /<a |<nav/)
+  assert.equal(game.match(/<div class="rk-lights"[^>]*>((?:<i><\/i>)+)<\/div>/)[1].length / 7, LIGHTS)
   const art = JSON.parse(game.match(/data-art='([^']+)'/)[1])
   assert.deepEqual(Object.keys(art).sort(), ['cut-flower', 'cut-plaid', 'flower', 'letters', 'plaid', 'props', 'song'])
   for (const url of Object.values(art)) {

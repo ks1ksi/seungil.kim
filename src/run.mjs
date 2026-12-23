@@ -3,12 +3,14 @@ import { Course, GRAVITY, BASE_SPEED, JUMP, DOUBLE, SPRING, speedAt, verticalRat
 // Fixed world step keeps collision windows independent of display refresh.
 export const STEP = 1 / 120
 export const BOOST_TIME = 4.5
-export const LIGHTS = 6
-export const BONUS_TIME = 3.6
+// Ten stars fill a special move and four seconds drain them. At a usual pace
+// that is one special about every nine seconds (npm run balance).
+export const LIGHTS = 10
+export const BONUS_TIME = 4
 // Leaving a roof this close to its edge, in seconds, counts as PERFECT.
 export const PERFECT_TIME = 0.08
 // The fish thief. Every star, perfect jump and full row of lights hurts it.
-export const BOSS = { first: 2600, again: 5200, retry: 3200, time: 18, hp: 20, more: 8, row: 5, prize: 15 }
+export const BOSS = { first: 2600, again: 5200, retry: 3200, time: 18, hp: 30, more: 10, row: 8, prize: 15 }
 
 export class Rooftops {
   constructor(emit = () => {}, seed) {
@@ -154,7 +156,7 @@ export class Rooftops {
     this.buffer = Math.max(0, this.buffer - dt)
     this.magnet = Math.max(0, this.magnet - dt)
     if (this.bonus) {
-      // Snap to the nearest physics tick to avoid a seventh light or a
+      // Snap to the nearest physics tick to avoid an extra light or a
       // one-frame extension at the edge of a countdown interval.
       const ticks = Math.max(0, Math.round((this.bonus - dt) / STEP))
       this.bonus = ticks * STEP

@@ -41,8 +41,7 @@
   display: block;
   fill: currentColor;
 }
-#skyline-cat button,
-#skyline-cat a {
+#skyline-cat button {
   appearance: none;
   margin: 0;
   padding: 0;
@@ -57,8 +56,7 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-#skyline-cat button:focus-visible,
-#skyline-cat a:focus-visible {
+#skyline-cat button:focus-visible {
   outline: 2px solid #fff192;
   outline-offset: -2px;
 }
@@ -75,6 +73,7 @@
 }
 #skyline-cat .rk-stage {
   position: relative;
+  height: 100%;
   overflow: hidden;
   text-align: center;
   isolation: isolate;
@@ -284,12 +283,13 @@
   z-index: 2;
   border-radius: 0;
 }
+/* The button is the whole screen, so the focus ring goes round PLAY. */
 #skyline-cat .rk-action:focus-visible {
-  outline-offset: -4px;
+  outline: none;
 }
-#skyline-cat[data-mode='running'] .rk-action:focus-visible {
-  outline-color: #ffed9177;
-  outline-width: 1px;
+#skyline-cat .rk-stage:has(.rk-action:focus-visible) .rk-invitation {
+  outline: 3px solid #fff192;
+  outline-offset: 4px;
 }
 #skyline-cat .rk-stage:has(.rk-action:active) .rk-invitation {
   transform: translateY(3px) skewX(-9deg);
@@ -303,156 +303,6 @@
   height: 100%;
   pointer-events: none;
   z-index: 5;
-}
-#skyline-cat .rk-links {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: clamp(8px, 0.95vw, 18px);
-  position: relative;
-  border-top: 3px solid var(--ink);
-  padding: 15px clamp(14px, 2.3vw, 55px) 18px;
-  background:
-    radial-gradient(#ff4f9a30 1.6px, #0000 2px) 0 0 / 11px 11px,
-    linear-gradient(#2a155c, #150b36);
-  box-shadow: inset 0 3px #ff4f9a;
-}
-#skyline-cat .rk-links a {
-  display: flex;
-  position: relative;
-  gap: clamp(6px, 0.73vw, 12px);
-  align-items: center;
-  justify-content: center;
-  height: 98px;
-  min-width: 0;
-  padding: 0 3px;
-  color: #fffbe9;
-  background: linear-gradient(#3c3669, #27234f);
-  box-shadow:
-    0 3px #0a091f,
-    inset 0 2px #524a84,
-    inset 0 -4px #201c47;
-  border: 2px solid #7a6bc0;
-  border-radius: 12px;
-  font:
-    700 clamp(15px, 1.51vw, 22px) / 1.1 system-ui,
-    sans-serif;
-  white-space: nowrap;
-  letter-spacing: -0.025em;
-  text-shadow: 0 2px #17162f;
-  transition:
-    background-color 120ms,
-    transform 110ms ease-out;
-}
-#skyline-cat .rk-links svg {
-  width: clamp(29px, 3.15vw, 42px);
-  height: auto;
-  flex: none;
-  overflow: visible;
-  filter: drop-shadow(1.2px 0 #fff) drop-shadow(-1.2px 0 #fff) drop-shadow(0 1.2px #fff) drop-shadow(0 -1.2px #fff);
-  transition: transform 150ms;
-}
-#skyline-cat .rk-slot {
-  position: absolute;
-  top: 3px;
-  right: 4px;
-  width: 16px;
-  height: 16px;
-  opacity: 0.36;
-  filter: grayscale(1) contrast(0.7) brightness(1.3);
-}
-/* Before a run the links lead: six equal cards, each in its icon's colour.
-   Once Cheese sets off they settle back, and the stars take over. Only colour
-   changes, so the stage never resizes at the start of a run. */
-#skyline-cat[data-mode='ready'] .rk-links a {
-  color: #fff;
-  background: linear-gradient(var(--top), var(--base));
-  border-color: var(--rim);
-  box-shadow:
-    0 3px #0a091f,
-    inset 0 2px #ffffff40,
-    inset 0 -4px #00000026;
-}
-#skyline-cat[data-mode='ready'] .rk-slot {
-  visibility: hidden;
-}
-#skyline-cat .rk-blog {
-  --top: #bf5538;
-  --base: #a04330;
-  --rim: #f0936b;
-}
-#skyline-cat .rk-git {
-  --top: #7b5bd6;
-  --base: #6045b4;
-  --rim: #b9a5ff;
-}
-#skyline-cat .rk-work {
-  --top: #3a71c6;
-  --base: #2d5aa6;
-  --rim: #8abaff;
-}
-#skyline-cat .rk-insta {
-  --top: #bf4882;
-  --base: #9c376c;
-  --rim: #f796c5;
-}
-#skyline-cat .rk-solve {
-  --top: #1b7f6f;
-  --base: #15665d;
-  --rim: #66d9c0;
-}
-#skyline-cat .rk-mail {
-  --top: #93641f;
-  --base: #79511d;
-  --rim: #e9b965;
-}
-#skyline-cat .rk-label {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-#skyline-cat .rk-label small {
-  font: 600 clamp(12px, 1vw, 15px) / 1.1 system-ui, sans-serif;
-  letter-spacing: 0;
-}
-#skyline-cat .rk-links a[data-lit] {
-  color: #ffedb1;
-  border-color: #bd8856;
-  background: linear-gradient(#483558, #2a2144);
-  box-shadow:
-    0 3px #0a091f,
-    inset 0 2px #735060,
-    inset 0 -4px #271937;
-}
-#skyline-cat a[data-lit] .rk-slot {
-  opacity: 1;
-  transform: scale(1.12);
-  filter: drop-shadow(0 0 4px #ffbf38aa);
-}
-#skyline-cat a[data-catch] {
-  animation: rk-receive 310ms ease-out;
-}
-#skyline-cat a[data-catch] svg {
-  transform: translateY(-3px) scale(1.12);
-}
-@keyframes rk-receive {
-  0% {
-    transform: translateY(1px);
-    border-color: #ffeba2;
-    box-shadow:
-      inset 0 0 19px #ffc3557a,
-      0 0 15px #ffbf4d8c;
-  }
-  40% {
-    transform: translateY(-3px);
-    border-color: #ffcf62;
-  }
-  100% {
-    transform: none;
-  }
-}
-#skyline-cat .rk-links a:active {
-  transform: translateY(2px);
 }
 #skyline-cat .rk-course {
   position: absolute;
@@ -473,6 +323,45 @@
 #skyline-cat .rk-course[data-cut],
 #skyline-cat .rk-course[data-cut] ~ .rk-tip {
   opacity: 0;
+}
+/* Ten stars fill a special move. They sit on the walls below the rooftops,
+   clear of the score, the combo and the fish thief. */
+#skyline-cat .rk-lights {
+  --star: clamp(17px, 1.9vw, 27px);
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: calc(clamp(10px, 2.4vh, 26px) + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  display: flex;
+  gap: calc(var(--star) * 0.36);
+  padding: calc(var(--star) * 0.34) calc(var(--star) * 0.6);
+  border-radius: 99px;
+  background: #1d1036d9;
+  box-shadow: 0 0 0 2px #7a6bc0;
+  pointer-events: none;
+}
+#skyline-cat .rk-course[data-double] ~ .rk-lights {
+  box-shadow: 0 0 0 2px #ffd93b, 0 0 18px #ffbf38aa;
+}
+#skyline-cat .rk-lights canvas {
+  width: var(--star);
+  height: var(--star);
+  opacity: 0.34;
+  filter: grayscale(1) contrast(0.7) brightness(1.3);
+}
+#skyline-cat .rk-lights [data-lit] canvas {
+  opacity: 1;
+  filter: none;
+  transform: scale(1.16);
+}
+#skyline-cat .rk-lights [data-catch] {
+  animation: rk-receive 310ms ease-out;
+}
+@keyframes rk-receive {
+  40% {
+    transform: translateY(-5px) scale(1.25);
+  }
 }
 #skyline-cat .rk-score {
   display: flex;
@@ -561,51 +450,11 @@
   color: #ffdf73;
 }
 @media (hover: hover) {
-  #skyline-cat .rk-links a:hover {
-    border-color: #ffe18e;
-    color: #fff1b8;
-    transform: translateY(-2px);
-  }
-  #skyline-cat[data-mode='ready'] .rk-links a:hover {
-    border-color: #fff3c4;
-    color: #fff;
-  }
   #skyline-cat .rk-hud button:hover {
     color: #ffe086;
   }
-  #skyline-cat .rk-links a:hover svg {
-    transform: translateY(-4px);
-  }
   #skyline-cat .rk-hud button:hover svg {
     filter: drop-shadow(0 0 6px #ffb55c7a);
-  }
-}
-@media (max-width: 900px) {
-  #skyline-cat .rk-links {
-    gap: 8px;
-    padding-inline: 12px;
-  }
-  #skyline-cat .rk-links a {
-    flex-direction: column;
-    gap: 5px;
-    font-size: clamp(13px, 2.1vw, 16px);
-    height: 92px;
-  }
-  #skyline-cat .rk-label {
-    align-items: center;
-    gap: 3px;
-  }
-  #skyline-cat .rk-label small {
-    font-size: 12px;
-  }
-  #skyline-cat .rk-links svg {
-    width: 30px;
-  }
-  #skyline-cat .rk-slot {
-    width: 13px;
-    height: 13px;
-    top: 3px;
-    right: 3px;
   }
 }
 @media (max-width: 789px) {
@@ -623,17 +472,6 @@
   }
 }
 @media (max-width: 540px) {
-  #skyline-cat .rk-links {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-    padding: 11px 10px 14px;
-  }
-  #skyline-cat .rk-links a {
-    height: 86px;
-    font-size: clamp(13px, 3.75vw, 16px);
-    gap: 2px;
-    padding-bottom: 3px;
-  }
   #skyline-cat .rk-hud {
     top: 6px;
   }
@@ -672,12 +510,6 @@
   }
   #skyline-cat .rk-shout {
     font-size: clamp(28px, 10.5vw, 46px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  #skyline-cat .rk-links svg,
-  #skyline-cat .rk-links a {
-    transition: none;
   }
 }
 @media (min-width: 541px) and (max-width: 650px) {
@@ -769,37 +601,20 @@
   #skyline-cat .rk-course {
     font-size: 12px;
   }
-  #skyline-cat .rk-links a {
-    font-size: 12px;
-  }
   #skyline-cat .rk-home span {
     font-size: 14px;
-  }
-  #skyline-cat .rk-links {
-    gap: 6px;
-    padding: 9px 6px 10px;
   }
 }
 
 #skyline-cat {
-  display: grid;
-  grid-template-rows: minmax(320px, 1fr) auto;
   height: 100vh;
   height: 100dvh;
-}
-#skyline-cat .rk-links {
-  padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
 }
 #skyline-cat .rk-hud {
   margin-top: env(safe-area-inset-top, 0px);
 }
 #skyline-cat .rk-course {
   margin-top: env(safe-area-inset-top, 0px);
-}
-@media (max-width: 540px) {
-  #skyline-cat .rk-links {
-    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-  }
 }
 @media (min-aspect-ratio: 19/10) and (min-height: 501px) {
   #skyline-cat .rk-menu {
@@ -818,9 +633,6 @@
   }
 }
 @media (max-height: 500px) and (orientation: landscape) {
-  #skyline-cat {
-    grid-template-rows: minmax(200px, 1fr) auto;
-  }
   #skyline-cat .rk-menu {
     top: 16%;
   }
@@ -836,22 +648,12 @@
     height: 35px;
     margin-top: 11px;
   }
-  #skyline-cat .rk-links {
-    padding-block: 5px max(8px, env(safe-area-inset-bottom, 0px));
-  }
-  #skyline-cat .rk-hud,
-  #skyline-cat .rk-links {
+  #skyline-cat .rk-hud {
     padding-inline: max(var(--gutter), env(safe-area-inset-left, 0px))
       max(var(--gutter), env(safe-area-inset-right, 0px));
   }
   #skyline-cat .rk-hud {
     inset-inline: 0;
-  }
-  #skyline-cat .rk-links a {
-    height: 70px;
-  }
-  #skyline-cat .rk-links svg {
-    width: 25px;
   }
 }
 @media (max-width: 540px) and (max-height: 500px) and (orientation: landscape) {
@@ -859,34 +661,6 @@
     letter-spacing: 0;
     gap: 0.3em;
     font-size: 12px;
-  }
-  #skyline-cat .rk-links {
-    padding: 4px 6px max(6px, env(safe-area-inset-bottom, 0px));
-    gap: 4px;
-  }
-  #skyline-cat .rk-links a {
-    height: 44px;
-    gap: 3px;
-    font-size: 12px;
-    flex-direction: row;
-  }
-  #skyline-cat .rk-slot {
-    top: 0;
-    right: 0;
-    width: 11px;
-    height: 11px;
-  }
-  #skyline-cat .rk-links svg {
-    width: 21px;
-  }
-}
-@media (max-height: 500px) and (min-width: 480px) and (max-width: 540px) and (orientation: landscape) {
-  #skyline-cat .rk-links {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  #skyline-cat .rk-links a {
-    height: 59px;
-    flex-direction: column;
   }
 }
 @media (max-height: 370px) and (orientation: landscape) {
@@ -910,32 +684,15 @@
     margin-top: 9px;
   }
 }
-@media (max-height: 370px) and (min-width: 541px) and (orientation: landscape) {
-  #skyline-cat .rk-links a {
-    height: 59px;
-    gap: 3px;
-  }
-}
 @media (max-height: 500px) and (orientation: landscape) {
   #skyline-cat .rk-hud,
   #skyline-cat .rk-course {
     top: 0;
   }
 }
-/* Six narrow columns, short landscape and the smallest phones only fit the name. */
-@media (max-width: 310px), (min-width: 541px) and (max-width: 620px), (max-height: 500px) and (orientation: landscape) {
-  #skyline-cat .rk-label small {
-    display: none;
-  }
-}
 @media (max-height: 500px) and (orientation: landscape) {
   #skyline-cat .rk-tip {
     top: 52px;
     padding: 5px 12px 6px;
-  }
-}
-@media (max-width: 310px) {
-  #skyline-cat .rk-links a {
-    height: 66px;
   }
 }

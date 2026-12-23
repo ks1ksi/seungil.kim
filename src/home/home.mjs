@@ -29,6 +29,7 @@ let head = '',
   smiling = false,
   timer = 0,
   tick = 0,
+  phase = 0,
   shownAt = 0
 // Column and row of the head turn. 3,1 looks straight out of the page.
 const at = [3, 1]
@@ -76,18 +77,99 @@ function scale(from, to) {
   d.clearRect(0, 0, to.width, to.height)
   d.drawImage(from, 0, 0, to.width, to.height)
 }
+
+// ---- What Cheese does ----------------------------------------------------
+// Later entries win: a doze ends for a treat, and petting beats everything.
+const now = () => performance.now()
+const words = cat.querySelector('span')
+let act = { frames: [], step: 1, from: 0, until: 0 }
+let speech = { text: '', until: 0 }
+let petted = 0,
+  purring = 0,
+  flicking = 0,
+  dozing = false,
+  busy = now(),
+  meals = 0
+function perform(names, step, length = names.length * step) {
+  act = { frames: names, step, from: now(), until: now() + length }
+  live()
+}
+function say(text, length = 1100) {
+  speech = { text, until: now() + length }
+}
+function face(t) {
+  if (t < purring) return 'purr' + (Math.floor(t / 420) % 2)
+  if (t < act.until) return act.frames[Math.floor((t - act.from) / act.step) % act.frames.length]
+  if (dozing) return 'doze'
+  if (smiling) return 'smile'
+  const front = at[0] === 3 && at[1] === 1
+  if (front || !loaded(looks)) return tick % 64 > 61 ? 'blink' : ''
+  return 'g' + at[1] + at[0]
+}
 function live() {
   clearTimeout(timer)
   if (home.hidden || document.hidden) return
+  const t = now()
   tick++
   for (const i of [0, 1]) at[i] += Math.sign(goal[i] - at[i])
-  const front = at[0] === 3 && at[1] === 1
-  const blink = front && tick % 64 > 61
-  const face = smiling ? 'smile' : front || !loaded(looks) ? (blink ? 'blink' : '') : 'g' + at[1] + at[0]
-  const k = Math.sin(tick / 13) * 0.5 + 0.5
-  redraw(face, calm.matches ? '' : sway[Math.round(k * 8)])
-  // With reduced motion there is nothing left to animate until a hover.
-  if (!calm.matches) timer = setTimeout(live, 55)
+  // A slow sway, slower still asleep, and a quick swish when it is touched.
+  phase += t < flicking ? 0.95 : dozing ? 0.03 : 0.077
+  const k = Math.sin(phase) * 0.5 + 0.5
+  redraw(face(t), calm.matches ? '' : sway[Math.round(k * 8)])
+  const text = t < purring ? 'purr~' : t < speech.until ? speech.text : smiling && !dozing ? 'meow?' : ''
+  if (text) words.textContent = text
+  words.classList.toggle('on', !!text)
+  if (!calm.matches) {
+    if (dozing && tick % 22 === 0) puff('z', ...spot(0.5, 0.12), { x: -30, y: -70, size: 22, time: 1900 })
+    if (!dozing && !smiling && loaded(moves) && t - busy > 24000) {
+      dozing = true
+      perform(['yawn'], 1100)
+    }
+    timer = setTimeout(live, 55)
+  } else {
+    // With reduced motion, wake only for the end of what is on show.
+    const next = [purring, act.until, speech.until].filter((end) => end > t)
+    if (next.length) timer = setTimeout(live, Math.min(...next) - t + 20)
+  }
+}
+// A place on the picture of Cheese, in page pixels.
+function spot(x, y) {
+  const box = cat.getBoundingClientRect()
+  return [box.left + box.width * x, box.top + box.height * y]
+}
+const shapes = {
+  heart: '<path fill="#f74f86" d="M12 21L3.5 12.5Q0 7 5 4Q9.5 2 12 7Q14.5 2 19 4Q24 7 20.5 12.5Z"/>',
+  fish: '<path fill="#46c8e8" d="M15 12L22 7V17Z"/><path fill="#46c8e8" d="M2 12Q9 4 17 12Q9 20 2 12Z"/><circle cx="6.5" cy="11" r=".6"/>',
+  crumb: '<circle fill="#46c8e8" cx="12" cy="12" r="8"/>',
+  z: '<path fill="none" stroke-width="4" stroke-linecap="round" d="M6 5H18L6 19H18"/>',
+}
+function sprite(kind, size) {
+  const holder = document.createElement('div')
+  holder.innerHTML = '<svg class="fx" viewBox="0 0 24 24" aria-hidden="true">' + shapes[kind] + '</svg>'
+  const svg = holder.firstChild
+  svg.style.setProperty('--fx', size * Math.max(0.9, cat.clientWidth / 420) + 'px')
+  home.append(svg)
+  return svg
+}
+function puff(kind, x, y, { x: dx = 0, y: dy = -60, size = 24, time = 900 } = {}) {
+  if (calm.matches || !home.animate || home.querySelectorAll('.fx').length > 24) return
+  const svg = sprite(kind, size)
+  const from = `translate(${x}px, ${y}px)`
+  svg.animate(
+    [
+      { transform: from + ' scale(.3)', opacity: 0 },
+      { transform: `translate(${x + dx * 0.3}px, ${y + dy * 0.3}px) scale(1)`, opacity: 1, offset: 0.25 },
+      { transform: `translate(${x + dx}px, ${y + dy}px) scale(.9)`, opacity: 0 },
+    ],
+    { duration: time, easing: 'ease-out' }
+  ).onfinish = () => svg.remove()
+}
+// Anything the visitor does counts. A sleeping cat wakes with a start.
+function stir(gently) {
+  busy = now()
+  if (!dozing) return
+  dozing = false
+  if (!gently) perform(['shock'], 420)
 }
 function look(x, y) {
   const box = cat.getBoundingClientRect()
@@ -100,16 +182,121 @@ function smile(value) {
   smiling = value
   live()
 }
+
+// Stroke Cheese, with a mouse or a finger, and Cheese purrs.
+let last,
+  stroke,
+  onTail,
+  hearted = 0
+function pet(e) {
+  const t = now()
+  if (last && t - last.t < 250) {
+    const far = Math.hypot(e.clientX - last.x, e.clientY - last.y) / cat.clientWidth
+    petted = Math.max(0, petted - (t - last.t) / 3500) + far
+    if (petted > 0.6) {
+      purring = t + 1100
+      petted = Math.min(petted, 1.5)
+      if (t - hearted > 190) {
+        hearted = t
+        puff('heart', e.clientX, e.clientY, { x: Math.random() * 60 - 30, y: -70 - Math.random() * 40, size: 20 + Math.random() * 12 })
+      }
+      if (calm.matches) live()
+    }
+  } else petted = 0
+  last = { x: e.clientX, y: e.clientY, t }
+}
+button.addEventListener('pointerdown', (e) => {
+  stroke = { x: e.clientX, y: e.clientY, far: false }
+  stir(true)
+})
+button.addEventListener('pointermove', (e) => {
+  if (stroke && Math.hypot(e.clientX - stroke.x, e.clientY - stroke.y) > 12) stroke.far = true
+  pet(e)
+})
 button.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && smile(true))
 button.addEventListener('pointerleave', () => smile(false))
 button.addEventListener('focus', () => button.matches(':focus-visible') && smile(true))
 button.addEventListener('blur', () => smile(false))
-document.addEventListener('visibilitychange', live)
-window.addEventListener('resize', live)
-if (!calm.matches && window.matchMedia('(hover: hover)').matches) {
-  window.addEventListener('pointermove', (e) => look(e.clientX, e.clientY), { passive: true })
-  document.documentElement.addEventListener('pointerleave', () => goal.splice(0, 2, 3, 1))
+
+// The tail, as points on the picture. It hangs over links, so it only watches
+// the pointer and never takes a click from them.
+const tailLine = [[0.33, 0.6], [0.23, 0.65], [0.17, 0.74], [0.15, 0.83], [0.17, 0.88]]
+function touchTail(x, y, reach = 0.075) {
+  const t = now()
+  if (t < flicking + 900) return false
+  const box = cat.getBoundingClientRect()
+  // The first point is the hip, which a finger would hit by accident.
+  const line = reach > 0.1 ? tailLine.slice(1) : tailLine
+  if (!line.some(([u, v]) => Math.hypot(x - box.left - u * box.width, y - box.top - v * box.height) < box.width * reach)) return false
+  flicking = t + 900
+  say('hey!', 900)
+  perform(['shock'], 900)
+  return true
 }
+
+// Throw a treat from anywhere on the yellow part.
+const header = home.querySelector('header')
+function feed(x, y) {
+  stir(true)
+  const eat = () => {
+    meals++
+    const full = meals % 6 === 0
+    say(full ? 'full!' : ['yum!', 'nom!', 'more?'][meals % 3], full ? 1800 : 1000)
+    perform(['chew', 'smile'], 130, full ? 1500 : 900)
+    for (const i of [-1, 0, 1]) puff('crumb', ...spot(0.58, 0.44), { x: i * 34, y: 26 - 12 * Math.abs(i), size: 7, time: 450 })
+    if (full) setTimeout(() => (busy = now() - 1e6), 1700)
+  }
+  if (calm.matches || !home.animate) return eat()
+  look(x, y)
+  const [mx, my] = spot(0.58, 0.41)
+  const fish = sprite('fish', 46)
+  const top = Math.min(y, my) - 60 - Math.abs(mx - x) * 0.12
+  const path = Array.from({ length: 13 }, (_, i) => {
+    const p = i / 12
+    const a = (1 - p) ** 2
+    const b = 2 * p * (1 - p)
+    return { transform: `translate(${a * x + b * ((x + mx) / 2) + p * p * mx}px, ${a * y + b * top + p * p * my}px) rotate(${p * 540}deg) scale(${1 - 0.35 * p})` }
+  })
+  setTimeout(() => now() > act.until && perform(['reach'], 460), 340)
+  fish.animate(path, { duration: 680, easing: 'linear' }).onfinish = () => {
+    fish.remove()
+    goal.splice(0, 2, 3, 1)
+    eat()
+  }
+}
+header.addEventListener('click', (e) => {
+  if (button.contains(e.target) || onTail || !loaded(moves) || String(window.getSelection())) return
+  feed(e.clientX, e.clientY)
+})
+
+document.addEventListener('visibilitychange', () => {
+  busy = now()
+  live()
+})
+window.addEventListener('resize', live)
+window.addEventListener('keydown', () => stir())
+// Browsers move an imprecise tap to the nearest button, so the tail looks at
+// where the finger really was.
+window.addEventListener(
+  'pointerdown',
+  (e) => {
+    stir()
+    onTail = !home.hidden && !e.target.closest?.('a') && loaded(moves) && touchTail(e.clientX, e.clientY, e.pointerType === 'mouse' ? undefined : 0.11)
+  },
+  { passive: true }
+)
+window.addEventListener(
+  'pointermove',
+  (e) => {
+    if (e.pointerType !== 'mouse' || home.hidden) return
+    stir()
+    if (calm.matches) return
+    look(e.clientX, e.clientY)
+    if (loaded(moves)) touchTail(e.clientX, e.clientY)
+  },
+  { passive: true }
+)
+document.documentElement.addEventListener('pointerleave', () => goal.splice(0, 2, 3, 1))
 for (const a of home.querySelectorAll('a'))
   a.addEventListener('focus', () => {
     const box = a.getBoundingClientRect()
@@ -176,6 +363,7 @@ async function open(quick) {
 async function close() {
   if (!opened) return
   opened = false
+  busy = now()
   window.cheeseRush?.show(false)
   home.hidden = false
   theme.content = '#ffd33d'
@@ -193,8 +381,11 @@ window.leaveCheese = () => {
   history.replaceState(null, '', location.pathname)
   close()
 }
-button.addEventListener('click', () => {
-  if (opened) return
+button.addEventListener('click', (e) => {
+  // The end of a stroke is not a press. Enter and Space have no stroke.
+  const petting = e.detail > 0 && (stroke?.far || onTail)
+  stroke = null
+  if (opened || petting) return
   history.pushState({ cheese: true }, '', '#cheese')
   open()
 })
@@ -204,7 +395,17 @@ if (location.hash === '#cheese') open(true)
 // Links and the still cat first. Movement arrives when the page is idle.
 const idle = () => {
   moves = picture(files.moves)
-  moves.onload = live
+  moves.onload = () => {
+    home.classList.add('playful')
+    live()
+    if (calm.matches || opened) return
+    // Hello, once, so that people on a phone also notice that Cheese is awake.
+    setTimeout(() => {
+      if (smiling || now() < act.until || now() < purring) return
+      say('hi!', 1500)
+      perform(['wave0', 'wave1'], 190, 1500)
+    }, 700)
+  }
   if (!calm.matches && window.matchMedia('(hover: hover)').matches) looks = picture(files.looks)
 }
 if (document.readyState === 'complete') idle()

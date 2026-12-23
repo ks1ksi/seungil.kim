@@ -51,7 +51,7 @@ export class Scene {
     this.combo = 0
     this.heat = 0
   }
-  // The page and its links come first. The art follows once they are painted.
+  // The title comes first. The art follows once it is painted.
   load() {
     const get = (name) => {
       if (this.art[name] && !this.sheets[name]) this.sheets[name] = picture(this.art[name])

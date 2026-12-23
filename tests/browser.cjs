@@ -43,7 +43,7 @@ async function course(engine, phone, jumps) {
     }
     const jump = () => (phone ? touch('.rk-action') : page.keyboard.press('Space'))
     assert.equal(await mode(), 'ready')
-    assert.equal(await el('.rk-links a[href]').count(), 6)
+    assert.equal(await el('#skyline-cat a').count(), 0)
     await touch('.rk-cheese')
     assert.equal(await el('#skyline-cat').getAttribute('data-scarf'), 'flower')
     await page.keyboard.press('c')
@@ -63,31 +63,31 @@ async function course(engine, phone, jumps) {
     }
     await advance(0.41)
     assert.equal(await score(), 1)
-    assert.equal(await el('.rk-links a[data-lit]').count(), 0)
+    assert.equal(await el('.rk-lights [data-lit]').count(), 0)
     await touch('.rk-pause')
     assert.equal(await mode(), 'paused')
     const speed = await el('.rk-speed').innerText()
     await page.clock.runFor(900)
     assert.equal(await el('.rk-speed').innerText(), speed)
-    assert.equal(await el('.rk-links a[data-lit]').count(), 0)
+    assert.equal(await el('.rk-lights [data-lit]').count(), 0)
     await touch('.rk-action')
     await advance(0.97)
-    assert.equal(await el('.rk-links a[data-lit]').count(), 1)
+    assert.equal(await el('.rk-lights [data-lit]').count(), 1)
     assert.equal(await el('.rk-prize, .rk-hint, .rk-outfit').count(), 0)
     // A returning player already knows the controls.
     assert.equal(await el('.rk-tip').isVisible(), false)
     const milestones = [
-      [5.38, 11, 6, true],
-      [6.33, 13, 4, true],
-      [8.6, 22, 0, false],
-      [9.97, 29, 3, false],
+      [5.5, 11, 6, false],
+      [7.38, 14, 8, false],
+      [12.68, 43, 1, true],
+      [13.6, 45, 1, false],
     ]
     for (const t of jumps.slice(1)) {
       while (milestones.length && milestones[0][0] <= t) {
         const [time, total, lights, bonus] = milestones.shift()
         await advance(time)
         assert.equal(await score(), total, 'score at ' + time)
-        assert.equal(await el('.rk-links a[data-lit]').count(), lights, 'lights at ' + time)
+        assert.equal(await el('.rk-lights [data-lit]').count(), lights, 'lights at ' + time)
         assert.equal(await el('.rk-course[data-double]').count(), Number(bonus))
       }
       await advance(t)
@@ -96,8 +96,8 @@ async function course(engine, phone, jumps) {
     }
     await advance(31.6)
     assert.equal(milestones.length, 0)
-    assert.equal(await score(), 142)
-    assert.equal(await el('.rk-links a[data-lit]').count(), 5)
+    assert.equal(await score(), 140)
+    assert.equal(await el('.rk-lights [data-lit]').count(), 1)
     assert.ok(parseFloat(await el('.rk-speed').innerText()) > 2)
     await advance(36)
     assert.equal(await mode(), 'over')
@@ -124,7 +124,7 @@ async function course(engine, phone, jumps) {
     assert.match(await el('.rk-finish p').innerText(), new RegExp('\\b' + final + '$'))
     await page.keyboard.press('Escape')
     assert.equal(await mode(), 'ready')
-    assert.equal(await el('.rk-links a[data-lit]').count(), 0)
+    assert.equal(await el('.rk-lights [data-lit]').count(), 0)
     assert.deepEqual(issues, [])
     console.log(engine, phone ? 'touch' : 'keyboard', 'passed')
   } finally {

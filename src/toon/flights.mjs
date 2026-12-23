@@ -1,28 +1,26 @@
 import { star, sticker, starIcon, clamp, mix } from './ink.mjs'
 
-// Arrive before the first of the six lights starts to fade.
-const flightTime = 0.46
+// Arrive before the first of the ten lights starts to fade.
+const flightTime = 0.38
 const impactTime = 0.22
 const ease = (t) => t * t * (3 - 2 * t)
 
-// Coordinates are measured from the common parent of the world and the links.
+// Coordinates are measured from the common parent of the world and the gauge.
 // Never read layout during a flight. Re-measure when a phone rotates or the
-// navigation reflows; retain the normalized point where Cheese caught the star.
+// gauge reflows; retain the normalized point where Cheese caught the star.
 export class Flights {
-  constructor(root, links, arrive) {
+  constructor(root, lights, arrive) {
     this.root = root
-    this.links = links
+    this.lights = lights
     this.arrive = arrive
     this.jobs = []
     this.canvas = root.querySelector('.rk-flights')
     this.c = this.canvas.getContext('2d')
-    this.slots = links.map((link) => {
+    this.slots = lights.map((light) => {
       const slot = document.createElement('canvas')
-      slot.setAttribute('aria-hidden', 'true')
-      slot.className = 'rk-slot'
       slot.width = slot.height = 48
       starIcon(slot.getContext('2d'))
-      link.append(slot)
+      light.append(slot)
       return slot
     })
   }
@@ -51,9 +49,9 @@ export class Flights {
   clear() {
     this.jobs.length = 0
     this.wipe()
-    for (const a of this.links) {
-      a.removeAttribute('data-lit')
-      a.removeAttribute('data-catch')
+    for (const light of this.lights) {
+      light.removeAttribute('data-lit')
+      light.removeAttribute('data-catch')
     }
   }
   start(index, at, scene, run, source, motion) {
@@ -71,9 +69,9 @@ export class Flights {
   }
   finish(job, animate) {
     job.arrived = true
-    const link = this.links[job.index]
-    link.setAttribute('data-lit', '')
-    if (animate) link.setAttribute('data-catch', '')
+    const light = this.lights[job.index]
+    light.setAttribute('data-lit', '')
+    if (animate) light.setAttribute('data-catch', '')
     this.arrive(job.index)
   }
   point(job, dest, progress) {
@@ -85,7 +83,7 @@ export class Flights {
       return [mix(job.x * this.w, x, q), mix(job.y * this.worldH, y, q)]
     }
     const q = ease((t - 0.16) / 0.84)
-    // A swooping arc with a vertical approach to the selected link.
+    // A swooping arc with a vertical approach to the chosen star.
     const span = dest.x - x
     const rise = 14 + 0.045 * Math.abs(span)
     const side = span > 0 ? 26 : -22
@@ -105,7 +103,7 @@ export class Flights {
         if (!job.arrived) this.finish(job, true)
         const k = (age - flightTime) / impactTime
         if (k >= 1) {
-          this.links[job.index].removeAttribute('data-catch')
+          this.lights[job.index].removeAttribute('data-catch')
           this.jobs.splice(n, 1)
           continue
         }

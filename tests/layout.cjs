@@ -136,37 +136,23 @@ async function check(engine) {
               rects.push([s, r])
             }
           }
-          if ([...document.querySelectorAll('.rk-slot')].some((e) => getComputedStyle(e).visibility !== 'hidden'))
-            issues.push('stars before the run')
-          if (new Set([...document.querySelectorAll('.rk-links a')].map((a) => get(a).width.toFixed() + get(a).height.toFixed())).size > 1)
-            issues.push('unequal links')
+          if (one('#skyline-cat a')) issues.push('links in the game')
+          if (!one('.rk-lights').hidden) issues.push('stars before the run')
           const pageH = one('#skyline-cat').offsetHeight
-          if (Math.abs(box('.rk-links').bottom - height) > 1 || box('.rk-stage').top !== 0)
+          if (Math.abs(box('.rk-stage').bottom - height) > 1 || box('.rk-stage').top !== 0)
             issues.push('viewport not filled')
-          if (Math.abs(box('.rk-stage').bottom - box('.rk-links').top) > 0.5)
-            issues.push('stage and link bar must meet')
           if (pageH > height) issues.push('vertical +' + (pageH - height))
           if (one('body').scrollWidth > width) issues.push('x scroll')
           const hud = ['.rk-home', '.rk-scarf', '.rk-sound', '.rk-pause', '.rk-city']
           inspect([...hud, 'h1', '.rk-job', '.rk-invitation', '.rk-cheese'])
-          for (const a of document.querySelectorAll('.rk-links a')) {
-            a.toggleAttribute('data-lit', true)
-            const r = get(a),
-              txt = get(a.querySelector('span')),
-              i = get(a.querySelector('svg')),
-              slot = get(a.querySelector('canvas'))
-            if (txt.right > r.right - 1 || txt.left < r.left + 1 || i.left < r.left + 1 || i.top < r.top)
-              issues.push(a.className + ' clips')
-            if (check(txt, slot) || check(i, slot)) issues.push(a.className + ' slot')
-          }
           one('.rk-action').click()
           one('.rk-score b').textContent = '1000'
           if (one('.rk-hint, .rk-prize, .rk-outfit')) issues.push('gameplay message overlay')
           one('.rk-course').setAttribute('data-double', '')
           one('.rk-tip').hidden = false
-          inspect([...hud, '.rk-course', '.rk-tip'])
+          inspect([...hud, '.rk-course', '.rk-tip', '.rk-lights'])
           one('.rk-pause').click()
-          inspect([...hud, '.rk-course', '.rk-finish', '.rk-invitation'])
+          inspect([...hud, '.rk-course', '.rk-finish', '.rk-invitation', '.rk-lights'])
           // Back to the start of the game, not out to the links.
           document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true }))
           document.querySelector('.rk-course').removeAttribute('data-double')
