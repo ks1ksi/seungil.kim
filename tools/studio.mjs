@@ -41,7 +41,7 @@ export async function studio() {
   const read = (name) => readFileSync('tools/cheese/' + name, 'utf8')
   return read('studio.html')
     .replace('/* STYLE */', () => read('studio.css'))
-    .replace('TAB_ICON', () => readFileSync('static/favicon-32x32.png').toString('base64'))
+    .replace('TAB_ICON', () => readFileSync('tools/cheese/published/favicon-32x32.png').toString('base64'))
     .replace('GAME_TEMPLATE', () => JSON.stringify(standalone).replaceAll('<', '\\u003c'))
     .replace('/* STUDIO */', () => source)
 }

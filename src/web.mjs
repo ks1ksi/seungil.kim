@@ -12,6 +12,7 @@ try {
   novice = !record && !localStorage.getItem(lessonKey)
 } catch {}
 const app = mount({
+  onLeave: () => window.leaveCheese?.(),
   record,
   outfit,
   novice,
@@ -36,3 +37,4 @@ const app = mount({
 window.addEventListener('storage', (event) => {
   if (event.key === saveKey) app.setBest(Number(event.newValue))
 })
+export default app

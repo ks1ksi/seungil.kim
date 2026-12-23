@@ -1,15 +1,23 @@
 # seungil.kim
 
-[Seungil Kim의 링크 페이지](https://seungil.kim/)에서 치즈와 함께 서울 옥상을 달릴 수 있습니다. 치즈는 3D 모델을 미리 그려 둔 그림이고, 하늘과 건물은 브라우저가 직접 그립니다. 소리를 켜면 배경 노래를 내려받아 재생하고 효과음은 Web Audio로 합성합니다. 개인 링크 여섯 개는 게임을 시작하지 않아도 열 수 있고 JavaScript를 꺼도 사용할 수 있습니다.
+[Seungil Kim의 링크 페이지](https://seungil.kim/)입니다. 링크 여섯 개가 같은 크기로 각자의 색을 띠고, 이름 옆에 실제 주소를 보여줍니다. JavaScript를 꺼도 모두 열 수 있습니다.
 
-## 조작
+첫 번째 링크 위에 고양이 치즈가 앉아 있습니다. 꼬리를 흔들고 눈을 깜빡이며, 마우스가 있는 화면에서는 포인터를 바라봅니다. 동작 줄이기를 켜면 가만히 있습니다.
+
+## 숨은 게임
+
+치즈를 누르면 치즈에서 밤이 번져 나오고 서울 옥상을 달리는 게임 Cheese Rush가 열립니다. 왼쪽 위 버튼이나 브라우저의 뒤로 가기, 시작 화면에서 누르는 Esc로 링크 페이지에 돌아옵니다. `#cheese`를 주소 끝에 붙이면 게임이 바로 열립니다.
+
+게임 파일은 치즈에 손이나 포인터를 올릴 때 처음 내려받습니다. 치즈는 3D 모델을 미리 그려 둔 그림이고, 하늘과 건물은 브라우저가 직접 그립니다. 소리를 켜면 배경 노래를 내려받아 재생하고 효과음은 Web Audio로 합성합니다. 게임 아래쪽에도 같은 링크 여섯 개가 있습니다.
+
+## 게임 조작
 
 | 입력 | 동작 |
 | --- | --- |
 | 탭, 클릭, Space, ↑, W | 시작과 점프. 공중에서 한 번 더 뛰어 넓은 틈을 건넙니다. |
 | C, 목도리 버튼, 시작 화면의 치즈 | 빨간 체크와 노란 꽃무늬 목도리를 바꿉니다. |
 | P, 일시정지 버튼 | 게임을 멈추거나 이어서 달립니다. 시작 화면에서는 배경 움직임을 조절하고, 게임이 끝난 화면에서는 동작하지 않습니다. |
-| R, Esc | R은 새 게임을 시작하고 Esc는 처음 화면으로 돌아갑니다. |
+| R, Esc | R은 새 게임을 시작합니다. Esc는 시작 화면으로 돌아가고, 시작 화면에서 한 번 더 누르면 링크 페이지로 나갑니다. |
 | 스피커 버튼 | 음악과 효과음을 켜고 끕니다. |
 
 빨간 차단봉은 점프로 넘고 파란 발판은 그대로 밟습니다. 출발 속도는 초당 139픽셀이고, 약 30초 안에 최고 속도인 초당 299픽셀에 가까워집니다. 그 뒤로는 속도 대신 코스가 어려워집니다. 옥상 간격이 점프 한계에 가깝게 벌어지고 연속 차단봉, 좁은 간판 징검다리, 연속 2단 점프 구간이 자주 나옵니다.
@@ -41,19 +49,23 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 
 ## 변경과 검증
 
-- `src/page.html`, `src/body.html`과 `src/style.css`에 프로필 정보, 버튼과 링크가 있습니다. 외부 프로필을 바꾸면 링크 아래에 보이는 주소와 JSON-LD의 `sameAs`도 갱신합니다. 링크 여섯 개는 시작 화면에서 같은 크기로 각자의 색을 띠고, 달리는 동안에는 차분한 색으로 바뀝니다.
+- `src/home/`이 링크 페이지입니다. `home.html`에 이름과 링크, `home.css`에 색과 배치, `home.mjs`에 치즈의 움직임과 게임을 여닫는 코드가 있습니다. `src/page.html`에는 프로필 정보와 메타데이터가 있습니다.
+- 링크를 바꿀 때는 `src/home/home.html`, 게임의 `src/body.html`, `src/page.html`의 JSON-LD `sameAs`를 함께 고칩니다. 서로 다르면 `npm test`가 실패합니다.
+- `src/game.mjs`가 게임의 HTML(`src/body.html`)과 CSS(`src/style.css`), 코드를 `cheese-rush.js` 하나로 묶는 시작점입니다.
 - `src/course.mjs`는 14가지 구간을 거리에 따라 섞고 점프 궤적과 속도에 따라 옥상 간격을 계산합니다. `src/run.mjs`와 `src/cadence.mjs`는 초당 120회 물리 연산을 화면 주사율과 분리합니다.
 - `src/main.mjs`는 화면 전환과 입력, `src/web.mjs`는 브라우저 저장을 맡습니다.
 - `src/toon/scene.mjs`가 하늘과 건물, 발판, 치즈와 컷인을 합성합니다. `src/toon/city.mjs`는 서울 배경과 옥상을, `src/toon/ink.mjs`는 외곽선과 망점, 글자를, `src/toon/flights.mjs`는 링크까지 날아가는 별을 그립니다. `src/sound.mjs`가 소리를 맡습니다. 화면이 계속 끊기면 캔버스 해상도를 두 단계까지 낮춥니다.
-- 치즈와 비둘기 그림, 노래는 `static/assets/`에 있고 링크가 화면에 나온 뒤에 내려받습니다. 노래는 소리를 켤 때만 받습니다. 그림을 받지 못하면 HTML에 든 작은 치즈로 게임이 계속됩니다.
-- `tools/toon/model.html`이 3D 모델이고 `node tools/toon/bake.mjs plaid flower props cut-plaid cut-flower inline`이 Chromium으로 그림을 굽습니다. `inline`을 구운 뒤에는 `tools/toon/first.py`로 HTML에 넣을 크기로 줄입니다. 글꼴은 `tools/toon/font.py`로 필요한 글자만 남긴 Black Han Sans(SIL OFL 1.1, `src/toon/letters.LICENSE.txt`)입니다.
+- 게임의 치즈와 비둘기 그림, 노래는 `static/assets/`에 있고 게임을 열 때 내려받습니다. 노래는 소리를 켤 때만 받습니다. 그림을 받지 못하면 `cheese-rush.js`에 든 작은 치즈로 게임이 계속됩니다.
+- `tools/toon/model.html`이 3D 모델이고 `node tools/toon/bake.mjs plaid flower props cut-plaid cut-flower inline`이 Chromium으로 그림을 굽습니다. `inline`을 구운 뒤에는 `tools/toon/first.py`로 `cheese-rush.js`에 넣을 크기로 줄입니다. 게임 글꼴은 `tools/toon/font.py`로 필요한 글자만 남긴 Black Han Sans(SIL OFL 1.1, `src/toon/letters.LICENSE.txt`)입니다.
+- `node tools/toon/home.mjs`가 링크 페이지의 앉은 치즈와 꼬리, 표정, 고개 방향을 굽습니다(약 3분). `node tools/toon/brand.mjs`는 같은 치즈로 탭 아이콘과 홈 화면 아이콘, 공유 카드를 만듭니다. 두 명령 모두 실행한 뒤 다시 빌드합니다.
+- 링크 페이지 글꼴은 Bagel Fat One과 Gabarito(SIL OFL 1.1, `src/home/fonts.LICENSE.txt`)이고 `tools/toon/font-home.py`로 필요한 글자만 남깁니다. 이름이나 링크 이름에 새 글자가 들어가면 다시 만듭니다.
 - `npm run build`는 소스를 묶고 `static/`의 공개 파일을 복사합니다. 생성한 `dist/`를 소스와 함께 커밋합니다.
 
-다음 파일은 치즈 도감과 아이콘, 공유 카드에 쓰는 도트 그림입니다. 공개 페이지의 게임에는 들어가지 않습니다.
+다음 파일은 치즈 도감에서만 쓰는 예전 도트 그림입니다. 공개 페이지에는 들어가지 않습니다.
 
 - `src/face.mjs`는 `src/face-atlas.mjs`에서 선택한 치즈의 15가지 동작과 표정을 읽고, 같은 그림을 한 번만 그려 재사용합니다. `src/cheese.mjs`는 이동 거리에 맞춰 발을 움직이고 수직 속도에 맞춰 점프 자세를 바꿉니다.
 - `src/scene.mjs`가 도트 하늘과 건물, 골목, 발판, 캐릭터를 합성합니다.
-- `npm run build:art`는 Playwright Chromium으로 도트 치즈 데이터, 도트 제목 그림(`src/wordmark.png`), 공유 카드와 아이콘을 만듭니다. 도감에서 고른 얼굴이나 이미지를 바꾼 뒤 실행합니다. 생성 결과를 저장소에 포함하므로 일반 빌드에는 브라우저가 필요 없습니다.
+- `npm run build:art`는 Playwright Chromium으로 도트 치즈 데이터, 도트 제목 그림(`src/wordmark.png`), 도트 공유 카드와 아이콘(`tools/cheese/published/`)을 만듭니다. 도감에서 고른 얼굴이나 이미지를 바꾼 뒤 실행합니다. 생성 결과를 저장소에 포함하므로 일반 빌드에는 브라우저가 필요 없습니다.
 
 ```sh
 npx playwright-core install chromium webkit firefox
@@ -62,15 +74,15 @@ npm run test:all
 npm run bench
 ```
 
-`npm test`는 216가지 자동 주행, 30~240Hz 표시 주기, 점프·충돌·재시작과 빌드 일치 여부를 검사합니다. `test:all`은 여기에 캔버스 픽셀 검사, Chromium·Firefox·WebKit의 키보드와 터치 조작, 동작 줄이기, 화면 크기별 배치 검사를 더합니다. `bench`는 Chromium에서 화면 크기 두 가지로 32초씩 플레이하면서 프레임 간격과 JavaScript 콜백 시간을 기록합니다. 물리 기기의 표시 시간이나 GPU 실행 시간과는 다릅니다.
+`npm test`는 216가지 자동 주행, 30~240Hz 표시 주기, 점프·충돌·재시작과 빌드 일치 여부를 검사합니다. `test:all`은 여기에 캔버스 픽셀 검사, Chromium·Firefox·WebKit에서 치즈로 게임을 여닫는 동작, 키보드와 터치 조작, 동작 줄이기, 화면 크기별 배치 검사를 더합니다. `bench`는 Chromium에서 화면 크기 두 가지로 32초씩 플레이하면서 프레임 간격과 JavaScript 콜백 시간을 기록합니다. 물리 기기의 표시 시간이나 GPU 실행 시간과는 다릅니다.
 
-## 치즈 도감과 아이콘
+## 치즈 도감
 
 `npm run studio`로 만든 `cheese-studio.html`을 브라우저로 열면 인터넷 연결 없이 시안을 비교할 수 있습니다. 얼굴형 16개와 표정 12개를 조합하고 눈·코를 한 픽셀씩 조절하거나 목도리와 귀를 바꿔 보세요. 동작을 멈추고 한 프레임씩 넘길 수 있습니다. **게임에서 보기**로 선택한 치즈와 달리거나, 저장 메뉴에서 투명 PNG, 48컷 동작 모음, 게임 HTML을 받을 수 있습니다. 도감의 하트와 수정값은 해당 브라우저에만 저장됩니다.
 
-- `tools/cheese/catalog.mjs`에 얼굴형과 표정, `portrait.mjs`와 `profile.mjs`에 정면과 옆모습이 있습니다. 왼쪽의 ‘현재 치즈’는 아이콘과 공유 카드에 쓰는 캐릭터이고, 오른쪽에서 A01을 비롯한 다른 시안을 비교할 수 있습니다. 도감과 192개 시안은 배포 파일에 포함되지 않습니다.
+- `tools/cheese/catalog.mjs`에 얼굴형과 표정, `portrait.mjs`와 `profile.mjs`에 정면과 옆모습이 있습니다. 왼쪽의 ‘현재 치즈’는 3D로 바꾸기 전에 쓰던 도트 캐릭터이고, 오른쪽에서 A01을 비롯한 다른 시안을 비교할 수 있습니다. 도감과 192개 시안은 배포 파일에 포함되지 않습니다.
 - 도트 치즈는 `tools/cheese/tabby.mjs`에서 얼굴과 귀를, `coat.mjs`에서 몸과 목도리를 그립니다. 두 배 해상도로 그리며 물리 좌표는 그대로 유지합니다. 화면 배율이 정수가 아니면 `src/scene.mjs`가 완성된 화면을 정수배로 키운 뒤 브라우저가 나머지만 부드럽게 맞춰 도트 크기를 고르게 유지합니다. 작은 탭 아이콘은 `mark.mjs`에서 16픽셀과 32픽셀을 각각 그립니다.
-- `tools/cheese/brand.mjs`는 서울 야경과 치즈를 합성해 홈 화면 아이콘과 1200×630 공유 카드를 만듭니다. `tools/build.mjs`가 아이콘과 이미지 내용에 따라 URL의 버전을 자동으로 바꿉니다.
+- `tools/cheese/brand.mjs`는 서울 야경과 치즈를 합성해 도트 홈 화면 아이콘과 1200×630 공유 카드를 만듭니다. `tools/build.mjs`가 아이콘과 이미지 내용에 따라 URL의 버전을 자동으로 바꿉니다.
 - `tools/cheese/png.mjs`는 색상과 투명도를 유지하면서 원본 색 조합이 256개 이하면 팔레트를 사용합니다. `npm run test:studio`가 브라우저에서 이미지의 픽셀을 비교하고 시안 선택, 저장, 게임 시작을 확인합니다.
 
 ## 배포

@@ -16,7 +16,7 @@ const types = {
   'sitemap.xml': /^(?:text|application)\/xml\b/i,
   'robots.txt': /^text\/plain\b/i,
   'favicon.ico': /^image\/(?:vnd\.microsoft\.icon|x-icon)\b/i,
-  'favicon.svg': /^image\/svg\+xml\b/i,
+  js: /^(?:text|application)\/javascript\b/i,
   webp: /^image\/webp\b/i,
   woff2: /^(?:font|application)\/(?:x-)?(?:font-)?woff2\b/i,
   mp3: /^audio\/mpeg\b/i,
@@ -44,8 +44,8 @@ async function verify(name, expected) {
 }
 
 const checks = new Map([...output].filter(([name]) => !name.startsWith('_')))
-const pages = ['index.html', 'site.webmanifest'].map((file) => output.get(file).toString()).join('\n')
-for (const [, asset] of pages.matchAll(/"(?:https:\/\/seungil\.kim)?\/([^"]+\?v=[a-f\d]{12})"/g)) {
+const pages = ['index.html', 'site.webmanifest', 'assets/cheese-rush.js'].map((file) => output.get(file).toString()).join('\n')
+for (const [, asset] of pages.matchAll(/"(?:https:\/\/seungil\.kim)?\/?([^"\s]+\?v=[a-f\d]{12})\\?"/g)) {
   const path = asset.split('?')[0]
   assert.ok(output.has(path), path + ' is not built')
   checks.set(asset, output.get(path))

@@ -27,17 +27,17 @@ const script = buildSync({
       drawTitle(name)
       const outputs = {
         'src/wordmark.png':png(name),
-        'static/assets/rooftops.png':png(drawCard()),
-        'static/assets/cheese-touch.png':png(appIcon(180)),
-        'static/assets/cheese-192.png':png(appIcon(192)),
-        'static/assets/cheese-512.png':png(appIcon(512)),
-        'static/assets/cheese-maskable.png':png(appIcon(512,true))
+        'tools/cheese/published/rooftops.png':png(drawCard()),
+        'tools/cheese/published/cheese-touch.png':png(appIcon(180)),
+        'tools/cheese/published/cheese-192.png':png(appIcon(192)),
+        'tools/cheese/published/cheese-512.png':png(appIcon(512)),
+        'tools/cheese/published/cheese-maskable.png':png(appIcon(512,true))
       }
       for (const size of [16,32,96]) {
         const c=surface(size,size)
         blit(c,tabMark(size),0,0)
-        const path=size===96?'assets/cheese.png':'favicon-'+size+'x'+size+'.png'
-        outputs['static/'+path]=png(c.canvas)
+        const path=size===96?'cheese.png':'favicon-'+size+'x'+size+'.png'
+        outputs['tools/cheese/published/'+path]=png(c.canvas)
       }
       window.atlas=faceAtlas()
       window.assets=outputs`,
@@ -58,10 +58,10 @@ try {
       JSON.stringify(atlas, null, 2).replace(/\[\s*(?:\d+,\s*)+\d+\s*\]/g, (s) => s.replace(/\s+/g, '')) +
       '\n'
   )
-  mkdirSync('static/assets', { recursive: true })
+  mkdirSync('tools/cheese/published', { recursive: true })
   for (const [name, data] of Object.entries(files)) writeFileSync(name, png(data))
-  writeFileSync('static/favicon.ico', icoFile())
-  writeFileSync('static/favicon.svg', svgIcon())
+  writeFileSync('tools/cheese/published/favicon.ico', icoFile())
+  writeFileSync('tools/cheese/published/favicon.svg', svgIcon())
 } finally {
   await browser.close()
 }

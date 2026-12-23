@@ -8,7 +8,6 @@ import { createHash } from 'node:crypto'
 const source = (name) => readFileSync('src/' + name, 'utf8').trim()
 const icons = [
   'favicon.ico',
-  'favicon.svg',
   'favicon-16x16.png',
   'favicon-32x32.png',
   'assets/cheese.png',
@@ -18,7 +17,10 @@ const icons = [
   'assets/cheese-512.png',
   'assets/cheese-maskable.png',
 ]
-// Loaded by the page itself, after the links are on screen.
+// Cheese on the link page: a still picture, then what makes it move.
+const cat = { still: 'cheese-sits.webp', moves: 'cheese-moves.webp', looks: 'cheese-looks.webp' }
+const gameFile = 'cheese-rush.js'
+// Loaded by the game itself.
 const art = {
   plaid: 'cheese-plaid.webp',
   flower: 'cheese-flower.webp',
@@ -30,7 +32,7 @@ const art = {
 }
 
 function artwork() {
-  const loaded = Object.values(art).map((name) => 'assets/' + name)
+  const loaded = [...Object.values(cat), ...Object.values(art)].map((name) => 'assets/' + name)
   const entries = new Map([...icons, ...loaded].map((name) => [name, readFileSync('static/' + name)]))
   entries.set('apple-touch-icon.png', entries.get('assets/cheese-touch.png'))
   const manifest = readFileSync('static/site.webmanifest', 'utf8')
@@ -51,51 +53,91 @@ function sources(standalone, brand) {
   return JSON.stringify(Object.fromEntries(list.map(([key, name]) => [key, url(name)])))
 }
 
-export function render({ standalone = false, client } = {}, brand = artwork()) {
-  const js =
-    client ??
-    buildSync({
-      entryPoints: ['src/web.mjs'],
-      bundle: true,
-      write: false,
-      format: 'iife',
-      charset: 'utf8',
-      minify: true,
-      target: 'es2020',
-      legalComments: 'none',
-      loader: { '.webp': 'dataurl' },
-    }).outputFiles[0].text
-  const css = transformSync(source('style.css'), {
+const bundle = (entry, define) =>
+  buildSync({
+    entryPoints: [entry],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    charset: 'utf8',
+    minify: true,
+    target: 'es2020',
+    legalComments: 'none',
+    loader: { '.webp': 'dataurl' },
+    define,
+  }).outputFiles[0].text.trim()
+const styles = (name) =>
+  transformSync(source(name), {
     loader: 'css',
     minify: true,
     charset: 'utf8',
     legalComments: 'none',
     target: ['safari14', 'firefox90', 'chrome90'],
-  }).code
-  const inline = (name) => readFileSync('src/toon/' + name).toString('base64')
-  const home = brand.entries.get('favicon-32x32.png').toString('base64')
+  }).code.trim()
+const inline = (name) => readFileSync('src/' + name).toString('base64')
+
+const gameMarkup = (standalone, brand) =>
+  source('body.html')
+    .replace(/>\s+</g, '><')
+    .replace('ART_DATA', () => sources(standalone, brand))
+const gameStyles = () => styles('style.css').replace('FONT_DATA', () => inline('toon/letters.woff2'))
+
+// The game travels in one script. The link page asks for it when needed.
+function gameScript(standalone, brand) {
+  return bundle('src/game.mjs', {
+    GAME_CSS: JSON.stringify(gameStyles()),
+    GAME_HTML: JSON.stringify(gameMarkup(standalone, brand)),
+  })
+}
+
+function page(brand, body, css, js, standalone) {
   const html =
     source('page.html')
-      .replace('<!-- STYLES -->', () => '<style>' + css.trim() + '</style>')
-      .replace('<!-- GAME -->', () => source('body.html').replace(/>\s+</g, '><'))
-      .replace('FONT_DATA', () => inline('letters.woff2'))
-      .replace('FACE_DATA', () => inline('cheese-face.webp'))
-      .replace('ART_DATA', () => sources(standalone, brand))
+      .replace('<!-- STYLES -->', () => '<style>' + css + '</style>')
+      .replace('<!-- PAGE -->', () => body)
       .replaceAll('BRAND_REV', brand.revision)
       .replace('<!-- CODE -->', () => '<script>' + js.trim() + '</script>') + '\n'
-  if (standalone)
-    return html
-      .replace(/^ *<link rel="(?:(?:apple-touch-)?icon|manifest)".*\n/gm, '')
-      .replace(
-        '</head>',
-        '<link rel="icon" type="image/png" href="data:image/png;base64,' + home + '">\n</head>'
-      )
+  if (!standalone) return html
+  const icon = brand.entries.get('favicon-32x32.png').toString('base64')
   return html
+    .replace(/^ *<link rel="(?:(?:apple-touch-)?icon|manifest)".*\n/gm, '')
+    .replace('</head>', '<link rel="icon" type="image/png" href="data:image/png;base64,' + icon + '">\n</head>')
+}
+
+export function render({ standalone = false, client } = {}, brand = artwork()) {
+  // The cat studio previews its own cats in the game alone.
+  if (client)
+    return page(brand, gameMarkup(standalone, brand), 'html,body{margin:0;background:#10102a}' + gameStyles(), client, standalone)
+  const game = gameScript(standalone, brand)
+  const revision = createHash('sha256').update(game).digest('hex').slice(0, 12)
+  const url = (name) =>
+    standalone
+      ? 'data:image/webp;base64,' + brand.entries.get('assets/' + name).toString('base64')
+      : 'assets/' + name + '?v=' + brand.revision
+  const links = {
+    moves: url(cat.moves),
+    looks: url(cat.looks),
+    game: standalone
+      ? 'data:text/javascript;base64,' + Buffer.from(game).toString('base64')
+      : 'assets/' + gameFile + '?v=' + revision,
+  }
+  const arrow = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M5 3h8v8"/></svg>'
+  const body = source('home/home.html')
+    .replace(/>\s+</g, (gap) => (gap.includes('\n') ? '><' : '> <'))
+    .replaceAll('ARROW', arrow)
+    .replace('CAT_URL', () => url(cat.still))
+    .replace('PAGE_FILES', () => JSON.stringify(links))
+  const css = styles('home/home.css')
+    .replace('NAME_FONT', () => inline('home/name.woff2'))
+    .replace('LABEL_FONT', () => inline('home/label.woff2'))
+    .replace('TEXT_FONT', () => inline('home/text.woff2'))
+  return page(brand, body, css, bundle('src/home/home.mjs'), standalone)
 }
 
 export function files() {
   const brand = artwork()
   const result = new Map([['index.html', Buffer.from(render({}, brand))], ...brand.entries])
+  result.set('assets/' + gameFile, Buffer.from(gameScript(false, brand)))
   for (const file of ['robots.txt', 'sitemap.xml', '_headers', '_redirects'])
     result.set(file, readFileSync('static/' + file))
   return result

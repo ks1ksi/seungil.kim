@@ -1,6 +1,9 @@
 const { chromium, webkit, firefox } = require('playwright-core'),
   assert = require('node:assert/strict')
-const url = process.argv[2] || require('node:url').pathToFileURL(process.cwd() + '/dist/index.html').href
+const site = process.argv[2] || require('node:url').pathToFileURL(process.cwd() + '/dist/index.html').href
+// The game sits behind the cat. #cheese opens it directly.
+const url = site + '#cheese'
+const opened = (page) => page.locator('.home').waitFor({ state: 'hidden' })
 async function inspect(engine) {
   const b = await engine.launch(engine === chromium ? { executablePath: engine.executablePath() } : {})
   try {
@@ -16,8 +19,9 @@ async function inspect(engine) {
     await page.clock.install({ time: new Date('2026-12-19T16:00:00Z') })
     await page.clock.pauseAt(new Date('2026-12-19T16:00:01Z'))
     await page.goto(url)
+    await opened(page)
     const el = (q) => page.locator(q)
-    const mode = () => el('main').getAttribute('data-mode')
+    const mode = () => el('#skyline-cat').getAttribute('data-mode')
     await page.clock.runFor(160)
     await el('.rk-cheese').waitFor({ state: 'visible' })
     assert.equal(await el('.rk-name').evaluate((e) => e.getBoundingClientRect().width > 300 && document.fonts.check('20px Letters')), true)
@@ -26,8 +30,8 @@ async function inspect(engine) {
     await page.keyboard.press('Space')
     await page.clock.runFor(505)
     assert.equal(await mode(), 'running')
-    assert.equal(await el('nav [data-lit]').count(), 1)
-    assert.equal(await el('nav [data-catch]').count(), 0)
+    assert.equal(await el('.rk-links [data-lit]').count(), 1)
+    assert.equal(await el('.rk-links [data-catch]').count(), 0)
     await page.setViewportSize({ width: 844, height: 390 })
     await page.clock.runFor(300)
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
@@ -53,8 +57,8 @@ async function inspect(engine) {
     await page.clock.runFor(406)
     await page.setViewportSize({ width: 360, height: 700 })
     await page.clock.runFor(920)
-    assert.equal(await el('nav a[data-lit]').count(), 1)
-    assert.equal(await el('nav a[data-catch]').count(), 0)
+    assert.equal(await el('.rk-links a[data-lit]').count(), 1)
+    assert.equal(await el('.rk-links a[data-catch]').count(), 0)
     await page.clock.runFor(3900)
     assert.equal(await mode(), 'over')
     await page.evaluate(() => document.querySelector('.rk-action').click())
@@ -63,9 +67,9 @@ async function inspect(engine) {
     assert.deepEqual(faults, [])
     await page.close()
     const nj = await b.newPage({ javaScriptEnabled: false, viewport: { width: 360, height: 680 } })
-    await nj.goto(url)
+    await nj.goto(site)
     assert.equal(await nj.locator('nav a:visible').count(), 6)
-    assert.equal(await nj.locator('h1 span').isVisible(), true)
+    assert.equal(await nj.locator('h1').isVisible(), true)
     assert.equal(await nj.locator('button:visible').count(), 0)
     console.log(engine.name(), 'reduced motion, resize, tab pause, loss, R, no-JS links passed')
   } finally {
@@ -80,9 +84,10 @@ async function inputs(engine) {
     await page.clock.install({ time: new Date('2026-12-19T16:00:00Z') })
     await page.clock.pauseAt(new Date('2026-12-19T16:00:01Z'))
     await page.goto(url)
+    await opened(page)
     await page.clock.runFor(160)
     const el = (q) => page.locator(q)
-    const mode = () => el('main').getAttribute('data-mode')
+    const mode = () => el('#skyline-cat').getAttribute('data-mode')
 
     // The second finger lands while the first is still down.
     await el('.rk-action').click()
@@ -104,7 +109,7 @@ async function inputs(engine) {
 
     // Returning from a clicked link, Space resumes. Keyboard focus stays put.
     await page.evaluate(() => {
-      for (const a of document.querySelectorAll('nav a')) a.addEventListener('click', (e) => e.preventDefault())
+      for (const a of document.querySelectorAll('.rk-links a')) a.addEventListener('click', (e) => e.preventDefault())
     })
     await el('.rk-blog').click()
     assert.equal(await mode(), 'paused')
@@ -143,13 +148,14 @@ async function inputs(engine) {
     await guest.clock.install({ time: new Date('2026-12-19T16:00:00Z') })
     await guest.clock.pauseAt(new Date('2026-12-19T16:00:01Z'))
     await guest.goto(url)
+    await opened(guest)
     await guest.clock.runFor(160)
     const tip = guest.locator('.rk-tip')
     assert.equal(await tip.isVisible(), false)
     await guest.keyboard.press('Space')
     assert.equal(await tip.isVisible(), true)
     await guest.clock.runFor(4000)
-    assert.equal(await guest.locator('main').getAttribute('data-mode'), 'over')
+    assert.equal(await guest.locator('#skyline-cat').getAttribute('data-mode'), 'over')
     assert.equal(await tip.isVisible(), false)
     assert.equal(await guest.locator('.rk-finish [data-record]').count(), 0)
     await guest.keyboard.press('r')
@@ -158,6 +164,7 @@ async function inputs(engine) {
     await guest.keyboard.press('Space')
     assert.equal(await tip.isVisible(), false)
     await guest.reload()
+    await opened(guest)
     await guest.clock.runFor(160)
     await guest.keyboard.press('Space')
     assert.equal(await tip.isVisible(), false)
@@ -171,6 +178,7 @@ async function inputs(engine) {
     ]) {
       const phone = await b.newPage({ viewport: { width, height }, deviceScaleFactor })
       await phone.goto(url)
+      await opened(phone)
       await phone.locator('.rk-cheese').waitFor({ state: 'visible' })
       assert.equal(await phone.locator('.rk-sky').evaluate((canvas) => canvas.width), expected)
       await phone.close()

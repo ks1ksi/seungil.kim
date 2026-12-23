@@ -19,13 +19,12 @@ test('the browser, homescreen and sharing artwork are complete and versioned tog
   const links = [
     ...html.matchAll(/<link rel="(icon|apple-touch-icon|manifest)" [^>]*?href="\/([^"?]+)\?v=([^"]+)">/g),
   ]
-  assert.equal(links.length, 7)
-  // Let the native PNGs own the small tab sizes. Listing both the ICO and the
-  // SVG at these sizes caused duplicate favicon downloads in Chromium.
+  assert.equal(links.length, 6)
+  // One file per size. Listing a size twice made Chromium download both.
   const sizes = [...html.matchAll(/<link rel="icon" [^>]*?sizes="([^"]+)"/g)].flatMap((match) =>
     match[1].split(' ')
   )
-  assert.deepEqual(sizes.sort(), ['16x16', '32x32', '48x48', '64x64', '96x96', '128x128', '256x256'].sort())
+  assert.deepEqual(sizes.sort(), ['16x16', '32x32', '48x48', '96x96'])
   for (const [, role, path, rev] of links) {
     assert.ok(asset(path).length, role + ' ' + path)
     assert.equal(rev, revision)
@@ -48,8 +47,6 @@ test('the browser, homescreen and sharing artwork are complete and versioned tog
     assert.equal(icon.sizes, png.readUInt32BE(16) + 'x' + png.readUInt32BE(20))
   }
   assert.ok(asset('apple-touch-icon.png').equals(asset('assets/cheese-touch.png')))
-  const home = html.match(/class="rk-home"[^>]*><img src="data:image\/webp;base64,([^"]+)"/)[1]
-  assert.ok(Buffer.from(home, 'base64').equals(readFileSync('src/toon/cheese-face.webp')))
   for (const size of [16, 32]) {
     const png = asset('favicon-' + size + 'x' + size + '.png')
     assert.equal(png.readUInt32BE(16), size)
@@ -57,10 +54,23 @@ test('the browser, homescreen and sharing artwork are complete and versioned tog
   }
 })
 
-test('all three ICO entries decode to the intended sprite, including the bottom-up alpha mask', () => {
+test('the tab icon file holds three PNG sizes', () => {
   const ico = asset('favicon.ico')
+  assert.equal(ico.readUInt16LE(2), 1)
+  assert.equal(ico.readUInt16LE(4), 3)
+  for (const [i, size] of [16, 32, 48].entries()) {
+    const p = 6 + i * 16
+    const png = ico.subarray(ico.readUInt32LE(p + 12)).subarray(0, ico.readUInt32LE(p + 8))
+    assert.equal(ico[p], size)
+    assert.equal(png.toString('ascii', 1, 4), 'PNG')
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [size, size])
+  }
+})
+
+test('all three pixel ICO entries decode to the intended sprite, including the bottom-up alpha mask', () => {
+  const ico = readFileSync('tools/cheese/published/favicon.ico')
   assert.ok(ico.equals(icoFile()))
-  assert.equal(asset('favicon.svg').toString(), svgIcon())
+  assert.equal(readFileSync('tools/cheese/published/favicon.svg').toString(), svgIcon())
   assert.equal(ico.readUInt16LE(2), 1)
   assert.equal(ico.readUInt16LE(4), 3)
   let offset = 54

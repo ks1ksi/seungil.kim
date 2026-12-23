@@ -1,7 +1,8 @@
 const { pathToFileURL } = require('node:url')
 const assert = require('node:assert/strict')
 const pw = require('playwright-core')
-const url = process.argv[2] || pathToFileURL(process.cwd() + '/dist/index.html').href
+// The game sits behind the cat. #cheese opens it directly.
+const url = (process.argv[2] || pathToFileURL(process.cwd() + '/dist/index.html').href) + '#cheese'
 const seed = 75641872
 
 // Use only public controls, with an identical random seed in all engines.
@@ -29,10 +30,11 @@ async function course(engine, phone, jumps) {
     await page.clock.install({ time: new Date('2026-12-19T13:07:10Z') })
     await page.clock.pauseAt(new Date('2026-12-19T13:07:11Z'))
     await page.goto(url)
+    await page.locator('.home').waitFor({ state: 'hidden' })
     await page.clock.runFor(180)
     const el = (s) => page.locator(s)
     await el('.rk-cheese').waitFor({ state: 'visible' })
-    const mode = () => el('main').getAttribute('data-mode')
+    const mode = () => el('#skyline-cat').getAttribute('data-mode')
     const score = async () => Number(await el('.rk-score b').innerText())
     const touch = async (selector) => {
       const b = await el(selector).boundingBox()
@@ -41,11 +43,11 @@ async function course(engine, phone, jumps) {
     }
     const jump = () => (phone ? touch('.rk-action') : page.keyboard.press('Space'))
     assert.equal(await mode(), 'ready')
-    assert.equal(await el('nav a[href]').count(), 6)
+    assert.equal(await el('.rk-links a[href]').count(), 6)
     await touch('.rk-cheese')
-    assert.equal(await el('main').getAttribute('data-scarf'), 'flower')
+    assert.equal(await el('#skyline-cat').getAttribute('data-scarf'), 'flower')
     await page.keyboard.press('c')
-    assert.equal(await el('main').getAttribute('data-scarf'), 'plaid')
+    assert.equal(await el('#skyline-cat').getAttribute('data-scarf'), 'plaid')
     await touch('.rk-scarf')
     await touch('.rk-sound')
     assert.equal(await el('.rk-sound').getAttribute('aria-pressed'), 'true')
@@ -61,16 +63,16 @@ async function course(engine, phone, jumps) {
     }
     await advance(0.41)
     assert.equal(await score(), 1)
-    assert.equal(await el('a[data-lit]').count(), 0)
+    assert.equal(await el('.rk-links a[data-lit]').count(), 0)
     await touch('.rk-pause')
     assert.equal(await mode(), 'paused')
     const speed = await el('.rk-speed').innerText()
     await page.clock.runFor(900)
     assert.equal(await el('.rk-speed').innerText(), speed)
-    assert.equal(await el('a[data-lit]').count(), 0)
+    assert.equal(await el('.rk-links a[data-lit]').count(), 0)
     await touch('.rk-action')
     await advance(0.97)
-    assert.equal(await el('a[data-lit]').count(), 1)
+    assert.equal(await el('.rk-links a[data-lit]').count(), 1)
     assert.equal(await el('.rk-prize, .rk-hint, .rk-outfit').count(), 0)
     // A returning player already knows the controls.
     assert.equal(await el('.rk-tip').isVisible(), false)
@@ -85,7 +87,7 @@ async function course(engine, phone, jumps) {
         const [time, total, lights, bonus] = milestones.shift()
         await advance(time)
         assert.equal(await score(), total, 'score at ' + time)
-        assert.equal(await el('nav a[data-lit]').count(), lights, 'lights at ' + time)
+        assert.equal(await el('.rk-links a[data-lit]').count(), lights, 'lights at ' + time)
         assert.equal(await el('.rk-course[data-double]').count(), Number(bonus))
       }
       await advance(t)
@@ -95,7 +97,7 @@ async function course(engine, phone, jumps) {
     await advance(31.6)
     assert.equal(milestones.length, 0)
     assert.equal(await score(), 142)
-    assert.equal(await el('nav a[data-lit]').count(), 5)
+    assert.equal(await el('.rk-links a[data-lit]').count(), 5)
     assert.ok(parseFloat(await el('.rk-speed').innerText()) > 2)
     await advance(36)
     assert.equal(await mode(), 'over')
@@ -113,15 +115,16 @@ async function course(engine, phone, jumps) {
     assert.equal(await mode(), 'over')
     assert.equal(await el('.rk-finish [data-record]').count(), 0)
     await page.reload()
+    await page.locator('.home').waitFor({ state: 'hidden' })
     await page.clock.runFor(160)
-    assert.equal(await el('main').getAttribute('data-scarf'), 'flower')
+    assert.equal(await el('#skyline-cat').getAttribute('data-scarf'), 'flower')
     await touch('.rk-action')
     await page.clock.runFor(3000)
     assert.equal(await mode(), 'over')
     assert.match(await el('.rk-finish p').innerText(), new RegExp('\\b' + final + '$'))
     await page.keyboard.press('Escape')
     assert.equal(await mode(), 'ready')
-    assert.equal(await el('a[data-lit]').count(), 0)
+    assert.equal(await el('.rk-links a[data-lit]').count(), 0)
     assert.deepEqual(issues, [])
     console.log(engine, phone ? 'touch' : 'keyboard', 'passed')
   } finally {

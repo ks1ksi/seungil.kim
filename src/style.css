@@ -114,16 +114,24 @@
   border-radius: 0;
 }
 #skyline-cat .rk-home {
-  gap: 10px;
+  gap: 6px;
+  margin-left: -8px;
   font:
     750 clamp(16px, 1.9vw, 25px) / 1 system-ui,
     sans-serif;
   letter-spacing: -0.05em;
   text-shadow: inherit;
 }
-#skyline-cat .rk-home img {
-  width: clamp(38px, 3.9vw, 54px);
-  height: auto;
+#skyline-cat .rk-home svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+  filter: drop-shadow(1.5px 0 #1d1036) drop-shadow(-1.5px 0 #1d1036) drop-shadow(0 1.5px #1d1036) drop-shadow(0 -1.5px #1d1036);
 }
 #skyline-cat .rk-meta {
   display: flex;
@@ -189,7 +197,7 @@
   width: 100%;
   height: auto;
   overflow: visible;
-  font: 56px Letters, system-ui, sans-serif;
+  font: 50px Letters, system-ui, sans-serif;
 }
 #skyline-cat .rk-rim {
   stroke: #fff;
@@ -747,9 +755,6 @@
   #skyline-cat .rk-home {
     gap: 6px;
   }
-  #skyline-cat .rk-home img {
-    width: 35px;
-  }
   #skyline-cat .rk-home span {
     font-size: 15px;
   }
@@ -776,13 +781,6 @@
   }
 }
 
-html,
-body {
-  margin: 0;
-  padding: 0;
-  background: #10102a;
-  color: #fff9e0;
-}
 #skyline-cat {
   display: grid;
   grid-template-rows: minmax(320px, 1fr) auto;

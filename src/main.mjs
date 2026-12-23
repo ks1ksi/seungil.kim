@@ -5,7 +5,7 @@ import { Scene } from './toon/scene.mjs'
 import { scarfIcon, starIcon } from './toon/ink.mjs'
 import { createSound } from './sound.mjs'
 
-export function mount({ record, outfit, novice = false, onBest, onOutfit, onLearned = () => {} }) {
+export function mount({ record, outfit, novice = false, onBest, onOutfit, onLearned = () => {}, onLeave }) {
   const root = document.getElementById('skyline-cat')
   const $ = (selector) => root.querySelector(selector)
   const links = [...root.querySelectorAll('nav a')]
@@ -347,7 +347,12 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     consumed = false
   })
   pause.addEventListener('click', togglePause)
-  home.addEventListener('click', reset)
+  // Without a page around it (in the cat studio) this only returns to the start.
+  const leave = () => {
+    reset()
+    onLeave?.()
+  }
+  home.addEventListener('click', leave)
   cheese.addEventListener('click', changeOutfit)
   scarf.addEventListener('click', changeOutfit)
   speaker.addEventListener('click', () => speaker.setAttribute('aria-pressed', String(sound.toggle())))
@@ -371,7 +376,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     if (ev.code === 'Space' && ev.target !== document.body && ev.target !== action) return
     ev.preventDefault()
     if (ev.repeat) return
-    if (ev.code === 'Escape') return reset()
+    if (ev.code === 'Escape') return run.status === 'ready' && !run.time ? leave() : reset()
     if (ev.code === 'KeyP') return togglePause()
     if (ev.code === 'KeyC') return changeOutfit()
     if (ev.code === 'KeyR') {
@@ -428,5 +433,18 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
       setTimeout(settle, 250)
     }, 0)
   )
-  return { setBest, setOutfit }
+  return {
+    setBest,
+    setOutfit,
+    // The link page hides the game without removing it.
+    show(value) {
+      inView = value
+      if (value) {
+        // The first visit already stands at the start.
+        if (run.time || run.status !== 'ready') reset()
+        action.focus({ preventScroll: true })
+      }
+      visibility()
+    },
+  }
 }

@@ -116,10 +116,9 @@ if (wanted.includes('inline')) {
   await page.goto(new URL('model.html', import.meta.url).href)
   for (const [file, code] of [
     ['cheese-first.png', 'draw({...sit(0),...camRun,ink:2.4,out:5.5},440,340)'],
-    ['cheese-face.png', 'draw({...sit(0,{yaw:1.18}),...camRun,ro:[3.3,1.8,7.2],ta:[.36,1.40,.04],fov:.098,ink:9,out:12,dot:9},440,400)'],
   ]) {
     const url = await page.evaluate(code + '.toDataURL()')
-    // tools/toon/first.py turns these into the small inlined pictures.
+    // tools/toon/first.py turns these into the small inlined picture.
     writeFileSync('/tmp/' + file, Buffer.from(url.split(',')[1], 'base64'))
   }
 }

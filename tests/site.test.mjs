@@ -8,6 +8,7 @@ import { LIGHTS } from '../src/run.mjs'
 const output = files()
 const html = output.get('index.html').toString()
 const site = 'https://seungil.kim/'
+const game = output.get('assets/cheese-rush.js').toString().replace(/\\(["'`])/g, '$1')
 
 test('dist ships exactly the compiled site, with no stray local files', () => {
   const disk = readdirSync('dist', { recursive: true, withFileTypes: true })
@@ -17,7 +18,7 @@ test('dist ships exactly the compiled site, with no stray local files', () => {
   for (const [path, expected] of output)
     assert.ok(readFileSync('dist/' + path).equals(expected), path + ' is stale. Run npm run build')
   assert.doesNotMatch(html, /\b(?:localhost|file:\/\/|window\.openai|data-world=|planet\.frag)\b/)
-  assert.ok(brotliCompressSync(html).length < 32 * 1024, 'Check initial load budget')
+  assert.ok(brotliCompressSync(html).length < 14 * 1024, 'Check initial load budget')
   assert.doesNotMatch(html, /<script[^>]+\bsrc=|<link[^>]+rel="(?:stylesheet|preload)"/i)
   const offline = render({ standalone: true })
   assert.doesNotMatch(offline, /<link[^>]+href="\/?(?:assets\/|site\.webmanifest|favicon|apple-touch-icon)/)
@@ -33,6 +34,7 @@ test('static profile, social card and public links stay in sync', () => {
   assert.equal(meta.mainEntity.jobTitle, 'Software Engineer')
   const links = Array.from(html.matchAll(/<a [^>]*href="([^"]+)"/g), (m) => m[1])
   assert.equal(new Set(links).size, 6)
+  const hrefs = [...links]
   assert.equal(links.length, LIGHTS)
   // The printed address must name the destination it opens.
   const shown = Array.from(html.matchAll(/<small>([^<]+)<\/small>/g), (m) => m[1])
@@ -53,8 +55,20 @@ test('static profile, social card and public links stay in sync', () => {
     assert.ok(tag('og:' + key))
     assert.equal(tag('twitter:' + key), tag('og:' + key))
   }
-  assert.ok(html.includes('<h1><span>Seungil Kim</span><svg class="rk-name"'))
-  const art = JSON.parse(html.match(/data-art='([^']+)'/)[1])
+  assert.match(html, /<h1><span>Seungil<\/span> <span>Kim<\/span><\/h1>/)
+  // The page is about the links. The game stays out of it until it is asked for.
+  assert.doesNotMatch(html, /\brk-|PLAY|Cheese Rush/)
+  const later = JSON.parse(html.match(/data-files='([^']+)'/)[1])
+  assert.deepEqual(Object.keys(later).sort(), ['game', 'looks', 'moves'])
+  for (const url of Object.values(later)) {
+    assert.match(url, /^assets\/[\w-]+\.(?:webp|js)\?v=[0-9a-f]{12}$/)
+    assert.ok(output.has(url.split('?')[0]), url)
+  }
+  assert.ok(brotliCompressSync(output.get('assets/cheese-rush.js')).length < 40 * 1024)
+  assert.ok(output.get('assets/cheese-sits.webp').length < 48 * 1024)
+  // The same six destinations wait inside the game.
+  assert.deepEqual(Array.from(game.matchAll(/<a [^>]*href="([^"]+)"/g), (m) => m[1]), hrefs)
+  const art = JSON.parse(game.match(/data-art='([^']+)'/)[1])
   assert.deepEqual(Object.keys(art).sort(), ['cut-flower', 'cut-plaid', 'flower', 'letters', 'plaid', 'props', 'song'])
   for (const url of Object.values(art)) {
     assert.match(url, /^\/assets\/[\w-]+\.(?:webp|woff2|mp3)\?v=[0-9a-f]{12}$/)
@@ -66,7 +80,7 @@ test('static profile, social card and public links stay in sync', () => {
     0
   )
   assert.ok(weight < 560 * 1024, 'Check the artwork budget')
-  assert.doesNotMatch(html, /FONT_DATA|FACE_DATA|ART_DATA|BRAND_REV|\.getImageData\(/)
+  assert.doesNotMatch(html + game, /[A-Z]+_(?:DATA|FONT|FILES|URL|REV)\b|GAME_(?:CSS|HTML)|\.getImageData\(/)
   assert.doesNotMatch(html, /noindex|nofollow/i)
   assert.ok(output.get('robots.txt').includes('Sitemap: ' + site + 'sitemap.xml'))
   assert.ok(output.get('sitemap.xml').includes('<loc>' + site + '</loc>'))

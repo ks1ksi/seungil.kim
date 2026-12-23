@@ -50,11 +50,11 @@ async function check(engine) {
       for (const [selector, file, shade, edges] of [
         ['#mini', 'favicon-16x16.png', 0, 0],
         ['#standard', 'favicon-32x32.png', 0, 0],
-        ['#og', 'assets/rooftops.png', 8, 0],
-        ['#ios', 'apple-touch-icon.png', 8, 0.01],
-        ['#android', 'assets/cheese-maskable.png', 8, 0],
+        ['#og', 'rooftops.png', 8, 0],
+        ['#ios', 'cheese-touch.png', 8, 0.01],
+        ['#android', 'cheese-maskable.png', 8, 0],
       ]) {
-        const bytes = readFileSync('dist/' + file).toString('base64')
+        const bytes = readFileSync('tools/cheese/published/' + file).toString('base64')
         const matches = await el(selector).evaluate(async (source, [png, shade, edges]) => {
           const img = new Image()
           img.src = 'data:image/png;base64,' + png
