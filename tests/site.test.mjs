@@ -58,7 +58,7 @@ test('static profile, social card and public links stay in sync', () => {
   // The page is about the links. The game stays out of it until it is asked for.
   assert.doesNotMatch(html, /\brk-|PLAY|Cheese Rush/)
   const later = JSON.parse(html.match(/data-files='([^']+)'/)[1])
-  assert.deepEqual(Object.keys(later).sort(), ['eats', 'game', 'live', 'looks', 'meow', 'moves', 'purr', 'treats'])
+  assert.deepEqual(Object.keys(later).sort(), ['care', 'eats', 'game', 'live', 'looks', 'meow', 'moves', 'purr', 'treats'])
   for (const url of Object.values(later)) {
     assert.match(url, /^assets\/[\w-]+\.(?:webp|js|mp3)\?v=[0-9a-f]{12}$/)
     assert.ok(output.has(url.split('?')[0]), url)
@@ -66,6 +66,7 @@ test('static profile, social card and public links stay in sync', () => {
   assert.ok(brotliCompressSync(output.get('assets/cheese-rush.js')).length < 40 * 1024)
   assert.ok(output.get('assets/cheese-sits.webp').length < 24 * 1024)
   assert.ok(brotliCompressSync(output.get('assets/cheese-live.js')).length < 13 * 1024)
+  assert.ok(brotliCompressSync(output.get('assets/cheese-care.js')).length < 7 * 1024)
   assert.ok(['meow', 'purr', 'eats'].reduce((sum, name) => sum + output.get('assets/cheese-' + name + '.mp3').length, 0) < 128 * 1024)
   // The game is only a game. Its gauge has one star per light.
   assert.doesNotMatch(game, /<a |<nav/)
@@ -106,6 +107,11 @@ test('every picture of Cheese lies where its sheet has it', () => {
     return [(bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1]
   }
   const frames = JSON.parse(readFileSync('src/home/frames.json', 'utf8'))
+  // The idle compositor restores the neutral tail from the original image.
+  assert.deepEqual(size('cheese-sits.webp'), [880, 930])
+  for (const [name, frame] of Object.entries(frames)) {
+    if (name.startsWith('tail')) assert.deepEqual(frame.slice(2), frames.tail1.slice(2), name + ' has the same destination')
+  }
   const treats = JSON.parse(readFileSync('src/home/treats.json', 'utf8'))
   const [wide, high] = size('cheese-treats.webp')
   for (const [name, [x, y, w, h]] of Object.entries(treats)) assert.ok(w > 0 && h > 0 && x + w <= wide && y + h <= high, name)

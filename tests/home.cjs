@@ -57,6 +57,9 @@ async function check(engine) {
       // The head turns only follow a mouse, so a phone never downloads them.
       if (engine === chromium) assert.equal(asked.some((u) => /cheese-looks/.test(u)), !phone)
       // Cheese says hello once, then looks around.
+      // A cold shader cache can take longer than a DOM action. Give the
+      // renderer its own startup budget, then check the actual greeting.
+      await page.locator('.home.playful').waitFor({ timeout: 20000 })
       await page.locator('.cat .on').waitFor({ state: 'attached' })
       await page.waitForTimeout(2000)
       if (!phone) {
@@ -98,6 +101,8 @@ async function check(engine) {
       assert.deepEqual((await sounds()).map(([, loop]) => loop), [true], 'one purr, however long the stroke')
       assert.equal(await home.isVisible(), true)
       assert.equal(new URL(page.url()).hash, '')
+      assert.equal(await page.locator('#skyline-cat').count(), 0, 'petting does not mount a hidden game')
+      assert.ok(!asked.some((u) => /props\.webp|cheese-plaid|cut-plaid|letters-ko/.test(u)), 'no game art on hover')
       if (!phone) await page.mouse.move(5, 5)
       await page.waitForTimeout(1500)
 
@@ -109,17 +114,25 @@ async function check(engine) {
         const words = document.querySelector('.cat span')
         new MutationObserver(() => window.heard.add(words.textContent)).observe(words, { childList: true, characterData: true, subtree: true })
       })
-      // Three throws bring all three treats, in any order.
+      // Three throws bring all three treats, in any order. A new throw
+      // deliberately cancels the previous meal, so wait for the actual bite.
+      const calls = { 'tuna!!': clips.hello, 'got it!': clips.hey, 'churu~': clips.ask }
       for (let i = 0; i < 3; i++) {
         await (phone ? page.touchscreen.tap(...spot) : page.mouse.click(...spot))
-        await page.waitForTimeout(1500)
+        await page.waitForFunction(
+          ([count, labels]) =>
+            window.sounds.filter(([seconds]) => seconds > 5 && seconds < 5.6).length >= count &&
+            labels.filter((word) => window.heard.has(word)).length >= count,
+          [i + 1, Object.keys(calls)]
+        )
       }
-      const calls = { 'tuna!!': clips.hello, 'got it!': clips.hey, 'churu~': clips.ask }
       const order = (await page.evaluate(() => [...window.heard])).filter((word) => Object.hasOwn(calls, word))
       assert.equal(order.length, 3, 'all three treats appeared')
       const meows = (await sounds()).filter(([seconds, loop]) => !loop && seconds < 4).map((sound) => sound.slice(2))
       assert.deepEqual(meows, order.map((word) => calls[word]), 'each treat gets its own call, in throw order')
-      assert.equal((await sounds()).filter(([seconds]) => seconds > 5 && seconds < 5.6).length, 3, 'and every meal has its own sound')
+      const bites = (await sounds()).filter(([seconds]) => seconds > 5 && seconds < 5.6)
+      assert.equal(bites.length, 3, 'and every meal has its own sound')
+      assert.equal(new Set(bites.map(([, , offset]) => offset)).size, 3, 'three distinct chewing clips')
       await page.waitForFunction(() => !document.querySelector('.fx'))
       await page.waitForTimeout(1100)
       // The speaker silences Cheese, feeds nobody, and is remembered.
@@ -184,9 +197,24 @@ async function check(engine) {
       await closed()
       assert.deepEqual(await state(), ['', false, true])
       assert.equal(await page.evaluate(() => document.activeElement.parentNode.className), 'cat')
+      // Hold the iris open with Play exposed but the transition unfinished.
+      // The first tap must not be discarded or reset at the end of the reveal.
+      await page.locator('.night').evaluate((night) => {
+        night.animate = function (...args) {
+          delete this.animate
+          const opening = (window.opening = this.animate(...args))
+          opening.pause()
+          opening.currentTime = opening.effect.getTiming().duration * 0.85
+          return opening
+        }
+      })
       await page.goForward()
-      await home.waitFor({ state: 'hidden' })
+      await page.waitForFunction(() => !!window.opening)
+      assert.equal(await home.isVisible(), true)
       await page.locator('.rk-action').click()
+      assert.equal(await mode(), 'running')
+      await page.evaluate(() => window.opening.finish())
+      await home.waitFor({ state: 'hidden' })
       assert.equal(await mode(), 'running')
       await page.goBack()
       await closed()
@@ -207,33 +235,57 @@ async function check(engine) {
       assert.equal(await loud(), 'false')
       assert.deepEqual(await state(), ['', false, true])
       assert.equal(asked.filter((u) => /cheese-rush/.test(u)).length, 1)
+      assert.deepEqual(issues, [])
+      await page.close()
 
       // A direct address opens the game, and its way out still leads to the links.
       const direct = await context.newPage()
-      await direct.goto(url + '#cheese')
+      const entry = new URL(url)
+      entry.searchParams.set('from', 'test')
+      entry.hash = 'cheese'
+      const assets = []
+      direct.on('request', (r) => assets.push(r.url()))
+      await direct.goto(entry.href)
       await direct.locator('.home').waitFor({ state: 'hidden' })
+      await direct.locator('.rk-cheese').waitFor({ state: 'visible' })
+      assert.ok(!assets.some((u) => /cheese-(moves|looks)/.test(u)), 'only the game needs to animate')
       await direct.locator('.rk-home').click()
-      await direct.locator('.home').waitFor()
+      await direct.locator('.home.playful').waitFor({ timeout: 20000 })
       assert.equal(new URL(direct.url()).hash, '')
+      assert.equal(new URL(direct.url()).search, entry.search)
+      await direct.close()
 
       // Without the game the page is still a page of links, and a later try works.
       const offline = await context.newPage()
-      let broken = true
-      await offline.route(/cheese-rush/, (route) => (broken ? route.abort() : route.continue()))
+      let reply = 'offline'
+      const attempts = []
+      await offline.route(/cheese-rush/, (route) => {
+        attempts.push(route.request().url())
+        if (reply === 'offline') return route.abort()
+        if (reply === 'empty') return route.fulfill({ status: 200, contentType: 'application/javascript', body: '' })
+        return route.continue()
+      })
       await offline.goto(url)
       await offline.locator('.cat button').click()
       await offline.waitForFunction(() => !document.querySelector('.night') && !location.hash)
       assert.equal(await offline.locator('nav a:visible').count(), 6)
-      broken = false
+      reply = 'empty'
+      await offline.locator('.cat button').evaluate((button) => button.click())
+      await offline.waitForFunction(() => !document.querySelector('.night') && !location.hash)
+      assert.equal(await offline.locator('nav a:visible').count(), 6)
+      const empty = attempts.at(-1)
+      reply = 'online'
       await offline.locator('.cat button').click()
       await offline.locator('.home').waitFor({ state: 'hidden' })
-      assert.deepEqual(issues, [])
+      assert.notEqual(attempts.at(-1), empty, 'bypass the cached empty script')
+      assert.equal(new URL(attempts.at(-1)).searchParams.get('v'), new URL(empty).searchParams.get('v'))
+      await offline.close()
 
       const calm = await context.newPage()
       await calm.emulateMedia({ reducedMotion: 'reduce' })
       await calm.goto(url)
       // Compare settled frames, even when WebKit takes time to warm up the GPU.
-      await calm.locator('.home.playful').waitFor()
+      await calm.locator('.home.playful').waitFor({ timeout: 20000 })
       await calm.evaluate(async () => {
         await document.fonts.ready
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
@@ -241,9 +293,20 @@ async function check(engine) {
       const still = await calm.screenshot()
       await calm.waitForTimeout(700)
       assert.ok(still.equals(await calm.screenshot()), 'Cheese holds still')
+      await calm.emulateMedia({ reducedMotion: 'no-preference' })
+      await calm.waitForTimeout(640)
+      assert.ok(!still.equals(await calm.screenshot()), 'Cheese wakes when motion returns')
+      await calm.emulateMedia({ reducedMotion: 'reduce' })
+      await calm.waitForFunction(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+      await calm.evaluate(() => {
+        const bubble = document.querySelector('.cat span')
+        new MutationObserver(() => {
+          if (bubble.classList.contains('on') && /^(tuna!!|crunch!|churu~)$/.test(bubble.textContent)) window.ate = true
+        }).observe(bubble, { attributes: true, childList: true })
+      })
       await calm.mouse.click(40, 80)
       assert.equal(await calm.locator('.fx').count(), 0)
-      await calm.waitForFunction(() => document.querySelector('.cat .on')?.textContent.match(/^(tuna!!|crunch!|churu~)$/))
+      await calm.waitForFunction(() => window.ate)
       await context.close()
     }
     console.log(engine.name(), 'links first, purring, treats, tail, Cheese opens and closes the game, history, offline and reduced motion passed')

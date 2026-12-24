@@ -1,5 +1,6 @@
 import { load, decode, meow } from './voice.mjs'
 import { createSong } from './song.mjs'
+import { audioContextType, createOutput } from './output.mjs'
 
 // Quiet, user-initiated chiptune. No sampler files or automatic playback.
 const voicings = [
@@ -34,19 +35,22 @@ const CALLS = {
 // Both pickups keep their chime. Leave room for the song and for actions
 // already scheduled ahead of a landing, even if a fish arrives first.
 const PICKUP_GAP = 3
-export function createGameVoice(ctx, buffer) {
+export function createGameVoice(ctx, buffer, destination = ctx.destination) {
   let mouth, last = -Infinity
   return (name, at) => {
     if ((name === 'fish' || name === 'treat') && at - last < PICKUP_GAP) return
     mouth?.setTargetAtTime(0, at, 0.02)
-    mouth = meow(ctx, buffer, at, CALLS[name])
+    mouth = meow(ctx, buffer, at, CALLS[name], destination)
     last = at
   }
 }
 const freq = (step) => 440 * Math.pow(2, (step - 69) / 12)
 export function createSound(song, cry) {
+  const Synth = audioContextType()
   let track, fight
   let ctx,
+    output,
+    effects,
     out,
     beat = 0,
     timer,
@@ -76,6 +80,7 @@ export function createSound(song, cry) {
   function schedule() {
     track?.tick()
     if (!ctx || !alone || !wanted || held || ctx.state !== 'running') return
+    connectEffects()
     next = Math.max(next, ctx.currentTime + 0.014)
     while (next < ctx.currentTime + 0.22) {
       const bar = Math.floor(beat / 8) % 8,
@@ -93,8 +98,33 @@ export function createSound(song, cry) {
       beat = (beat + 1) % 64
     }
   }
-  let call
+  let call, meows
   let landed = 0
+  // Time-delayed landings and calls belong to one run. Fade and retire
+  // their branch on mute or restart, without interrupting the song.
+  function resetEffects() {
+    landed = 0
+    if (!effects) return
+    const old = effects
+    old.gain.setTargetAtTime(0, ctx.currentTime, 0.012)
+    const filter = out
+    setTimeout(() => {
+      filter.disconnect()
+      old.disconnect()
+    }, 85)
+    effects = out = call = null
+  }
+  function connectEffects() {
+    if (effects) return
+    effects = ctx.createGain()
+    effects.connect(output.node)
+    out = ctx.createBiquadFilter()
+    out.type = 'lowpass'
+    out.frequency.value = 3200
+    out.Q.value = 0.5
+    out.connect(effects)
+    if (meows) call = createGameVoice(ctx, meows, effects)
+  }
   function effect(name, count = 1) {
     // The song keeps up with the pigeon even while nobody listens.
     if (name === 'boss') fight = true
@@ -104,6 +134,7 @@ export function createSound(song, cry) {
     }
     if (fight) track?.turn('boss')
     if (!ctx || held || !wanted) return
+    connectEffects()
     const now = ctx.currentTime + 0.005
     key = track?.key ?? 0
     // The paw lands count seconds from now, and beating the pigeon comes after.
@@ -148,27 +179,32 @@ export function createSound(song, cry) {
   const fetchFiles = () => (files ??= [cry, song].map((url) => (url ? load(url) : Promise.reject(new Error('No sound')))))
   function decodeAll() {
     const [meowed, sung] = fetchFiles().map((file) => file.then((data) => decode(ctx, data)))
-    meowed.then((buffer) => (call = createGameVoice(ctx, buffer))).catch(() => {})
-    sung.then((buffer) => (track = createSong(ctx, buffer, fight ? 'boss' : 'intro'))).catch(() => (alone = true))
+    meowed.then((buffer) => {
+      meows = buffer
+      if (effects) call = createGameVoice(ctx, meows, effects)
+    }).catch(() => {})
+    sung.then((buffer) => (track = createSong(ctx, buffer, fight ? 'boss' : 'intro', output.node))).catch(() => (alone = true))
   }
   function sync() {
     clearInterval(timer)
     if (!ctx) return
     const on = wanted && !held
     if (on) {
-      ctx
-        .resume()
+      connectEffects()
+      output
+        .start()
         .then(schedule)
         .catch(() => {})
       next = ctx.currentTime + 0.025
       timer = setInterval(schedule, 95)
-    } else ctx.suspend().catch(() => {})
+    } else output.stop()
   }
   return {
     effect,
     // Back at the title, the pigeon is gone.
     calm() {
-      if (fight) track?.turn('verse')
+      resetEffects()
+      track?.calm()
       fight = false
     },
     get part() {
@@ -178,26 +214,27 @@ export function createSound(song, cry) {
       return wanted
     },
     want(flag) {
+      if (wanted === flag) {
+        if (flag && !held) output?.level()
+        return
+      }
       wanted = flag
+      if (!flag) resetEffects()
       sync()
     },
     // The download need not wait for a press.
     ready() {
-      if (wanted) for (const file of fetchFiles()) file.catch(() => {})
+      if (wanted && Synth) for (const file of fetchFiles()) file.catch(() => {})
     },
     // Browsers allow sound only from a press on, so every press asks again.
     wake() {
       if (!wanted || held) return
       if (!ctx) {
-        const Synth = window.AudioContext || window.webkitAudioContext
         if (!Synth) return
         try {
           ctx = new Synth()
-          out = ctx.createBiquadFilter()
-          out.type = 'lowpass'
-          out.frequency.value = 3200
-          out.Q.value = 0.5
-          out.connect(ctx.destination)
+          output = createOutput(ctx)
+          connectEffects()
           decodeAll()
         } catch {
           return

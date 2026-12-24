@@ -24,20 +24,21 @@ const upright = ([f, u]) => {
   return [f, u, [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]]]
 }
 
-window.cheeseRuns = async ({ software } = {}) => {
+window.cheeseRuns = async ({ software, onLost, onSpriteGPU } = {}) => {
   const canvas = document.createElement('canvas')
   const look = { w: 440, h: 340, cam: camRun, rim: [0.45, 0.95, 1], ink: 2.2, dot: 5, halo: 5, outfit: 0 }
-  const gpu = await live(canvas, look, { software, patience: software ? 60000 : 2500 })
+  const gpu = await live(canvas, look, { software, onSpriteGPU, patience: software ? 60000 : 2500 })
   if (!gpu) return null
   let kind = ''
   let pose, from, since
   const runner = {
     canvas,
+    gl: gpu.gl,
     get lost() {
       return gpu.lost()
     },
     // Width in real pixels. Phase runs from 0 to 1 and around again.
-    paint(next, phase, time, width, flower) {
+    paint(next, phase, time, width, flower, city) {
       const [now, face] = moves[next](phase)
       if (next !== kind) {
         const seated = moves[kind] && 'run up down dash'.includes(kind) && 'run up down dash'.includes(next)
@@ -54,14 +55,23 @@ window.cheeseRuns = async ({ software } = {}) => {
       pose = now
       look.outfit = flower ? 1 : 0
       look.halo = face.glow ? 7 : 5
-      gpu.resize(Math.max(120, Math.min(960, Math.ceil(width / 8) * 8)))
-      gpu.draw(pose, face)
-      return canvas
+      const size = Math.max(120, Math.min(960, Math.ceil(width / 8) * 8))
+      gpu.resize(size, !city)
+      if (gpu.lost()) return null
+      const target = city?.cat(size, Math.round((size * look.h) / look.w))
+      gpu.draw(pose, face, null, target?.frame)
+      return target ?? canvas
     },
     quit: gpu.quit,
+    release: gpu.release,
   }
-  gpu.resize(440)
+  if (!gpu.resize(440)) return (gpu.quit(), null)
   const price = await gpu.cost(() => gpu.draw(gallop(0.3)))
-  if (!software && price > LIMIT) return (gpu.quit(), null)
+  if (gpu.lost()) return (gpu.quit(), null)
+  if (!software && price > LIMIT) {
+    onSpriteGPU?.(price)
+    return (gpu.quit(), null)
+  }
+  if (onLost) canvas.addEventListener('webglcontextlost', onLost, { once: true })
   return runner
 }

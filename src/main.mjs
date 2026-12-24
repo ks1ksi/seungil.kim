@@ -4,13 +4,13 @@ import { Cadence } from './cadence.mjs'
 import { Scene } from './toon/scene.mjs'
 import { scarfIcon, starIcon } from './toon/ink.mjs'
 import { createSound } from './sound.mjs'
-import { muted, mute } from './mute.mjs'
+import { muted } from './mute.mjs'
+import { volumeControl } from './volume.mjs'
 
 export function mount({ record, outfit, novice = false, onBest, onOutfit, onLearned = () => {}, onLeave }) {
   const root = document.getElementById('skyline-cat')
   const $ = (selector) => root.querySelector(selector)
   const gauge = $('.rk-lights')
-  const lights = [...gauge.children]
   const stage = $('.rk-stage')
   const action = $('.rk-action')
   const cheese = $('.rk-cheese')
@@ -35,18 +35,23 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   const finish = $('.rk-finish')
   const tip = $('.rk-tip')
   const art = JSON.parse(root.dataset.art || '{}')
-  const scene = new Scene($('.rk-sky'), art, ko)
+  const scene = new Scene($('.rk-sky'), art, ko, refresh)
   const sound = createSound(art.song, art.meow)
   const reduced = window.matchMedia('(prefers-reduced-motion:reduce)')
   const run = new Rooftops(event)
   let motion = !reduced.matches
-  let inView = true,
+  let shown = true,
+    inView = true,
     visible = !document.hidden,
+    dirty = false,
     frame = 0
   const frameClock = new Cadence()
   let clock = 0
   // Where Cheese was one tick earlier, to draw between two ticks.
   const before = { x: 0, y: 0 }
+  // Only the interpolated coordinates differ from the live game. Keep
+  // the view object and its prototype stable throughout the run.
+  const view = Object.create(run)
   let best = 0,
     bestChanged = false,
     outfitTimer
@@ -54,7 +59,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   let target = 0,
     lessons = 0
   const valid = (n) => Number.isFinite(n) && n > 0
-  const flights = new Flights(root, lights, (i) => {
+  const flights = new Flights(root, gauge, (i) => {
     if (motion) sound.effect('arrive', i + 1)
   })
   const active = () => run.status === 'running'
@@ -72,7 +77,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     tip.hidden = true
     onLearned()
   }
-  const quiet = () => !inView || !visible
+  const quiet = () => !shown || !inView || !visible
   function setBest(n) {
     if (valid(n) && Number.isSafeInteger(n)) best = Math.max(best, n)
   }
@@ -111,11 +116,12 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   setOutfit(outfit)
   starIcon($('.rk-score canvas').getContext('2d'))
 
-  let local
+  let local, clockTimer
   const showTime = window.matchMedia('(min-width: 790px) and (min-height: 501px)')
   const time = $('time')
   function tickClock() {
-    if (!showTime.matches || document.hidden) return
+    clearTimeout(clockTimer)
+    if (!showTime.matches || quiet()) return
     local ??= new Intl.DateTimeFormat('en-GB', {
       timeZone: 'Asia/Seoul',
       hour: '2-digit',
@@ -125,10 +131,28 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     const now = new Date()
     time.textContent = local.format(now)
     time.dateTime = now.toISOString()
+    clockTimer = setTimeout(tickClock, 60000 - (now.getTime() % 60000))
   }
   tickClock()
   showTime.addEventListener?.('change', tickClock)
-  setInterval(tickClock, 15000)
+
+  // Start loading only after a visible title has had its first paint.
+  // Resize and visibility changes retry if the visitor left before then.
+  let loading = false
+  function loadArt() {
+    if (loading || scene.wanted || !scene.w || quiet()) return
+    loading = true
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        loading = false
+        if (quiet()) return
+        scene.load()
+        setTimeout(() => {
+          if (!quiet()) scene.prepare()
+        }, 250)
+      }, 0)
+    )
+  }
 
   // Measure in the first ResizeObserver delivery, after CSS layout and before
   // paint. Avoid a synchronous layout in the parser's startup task.
@@ -164,6 +188,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     cheese.style.height = height + 'px'
     cheese.style.visibility = 'visible'
     draw()
+    loadArt()
     wake()
   }
   function applyPause() {
@@ -215,7 +240,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   }
   function event(name, point) {
     if (name === 'dim') {
-      lights[point].removeAttribute('data-lit')
+      flights.dim(point)
       if (!point) course.removeAttribute('data-double')
       return
     }
@@ -226,6 +251,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
       target = best
       if (novice && ++lessons > 3) learned()
       panels()
+      flights.measure()
       notice.textContent = words('출발!', 'Go!')
     } else if (name === 'collect') {
       award()
@@ -258,7 +284,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     saveBest()
     run.reset()
     sound.calm()
-    flights.clear()
+    flights.sync(run.lights)
     scene.clear()
     scene.petAt = scene.snackAt = -99
     frameClock.reset()
@@ -283,7 +309,7 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     wake()
   }
   function play() {
-    if (document.hidden) return
+    if (!shown || document.hidden) return
     if (!scene.w) resize()
     // A pointer event can precede the first intersection update in an iframe.
     if (!inView) {
@@ -301,12 +327,17 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
       if (performance.now() - lostAt < 300) return
       reset()
     }
-    if (!active()) frameClock.resume()
+    if (!active()) {
+      controls.close()
+      frameClock.resume()
+    }
     run.jump()
     wake()
   }
   function draw() {
-    const view = Object.create(run)
+    dirty = false
+    view.x = run.x
+    view.y = run.y
     const part = active() ? frameClock.remainder / STEP : 0
     if (part && Math.abs(run.x - before.x) < 20) {
       view.x += (run.x - before.x) * part
@@ -324,7 +355,11 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   }
   function animate(now) {
     frame = 0
-    if (quiet() || run.paused || (!active() && !motion)) return frameClock.resume()
+    if (quiet()) return frameClock.resume()
+    if (run.paused || (!active() && !motion)) {
+      if (dirty) draw()
+      return frameClock.resume()
+    }
     if (!frameClock.update(now, active())) return wake()
     clock += frameClock.elapsed
     for (let i = 0; i < frameClock.steps && active(); i++) {
@@ -339,10 +374,18 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     wake()
   }
   function wake() {
-    if (!frame && !quiet() && !run.paused && (active() || motion)) frame = requestAnimationFrame(animate)
+    if (!frame && !quiet() && (dirty || (!run.paused && (active() || motion)))) frame = requestAnimationFrame(animate)
+  }
+  // Coalesce asset arrivals into the next normal frame, or a single
+  // repaint if the title or game is paused.
+  function refresh() {
+    dirty = true
+    wake()
   }
   function visibility() {
     frameClock.resume()
+    tickClock()
+    loadArt()
     if (quiet()) saveBest()
     if (quiet() && active() && !run.paused) togglePause()
     applyPause()
@@ -373,18 +416,21 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   home.addEventListener('click', leave)
   cheese.addEventListener('click', changeOutfit)
   scarf.addEventListener('click', changeOutfit)
-  function setSound(value) {
-    sound.want(value)
-    speaker.setAttribute('aria-pressed', String(value))
-  }
-  setSound(!muted())
-  speaker.addEventListener('click', () => {
-    mute(sound.wanted)
-    setSound(!muted())
+  const controls = volumeControl(speaker, () => {
+    sound.want(!muted())
     sound.wake()
   })
-  // On show, and not waiting behind the link page.
-  const listen = () => !quiet() && !root.closest('[hidden]') && sound.wake()
+  sound.want(!muted())
+  if (!root.closest('.night')) controls.show()
+  // A press on the mute button itself must not start a sound first.
+  const listen = (e) => {
+    if (quiet() || root.closest('[hidden]') || e?.target?.closest?.('.cheese-audio, .rk-home')) return
+    if (e?.type === 'keydown') {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.repeat) return
+      if (!['Space', 'Enter', 'ArrowUp', 'KeyW', 'KeyR', 'KeyC', 'KeyP'].includes(e.code)) return
+    }
+    sound.wake()
+  }
   for (const name of ['pointerup', 'keydown', 'click']) window.addEventListener(name, listen, true)
   // A mouse click on a setting must not consume the next spacebar jump.
   // Deliberate keyboard focus still activates each native button normally.
@@ -394,7 +440,8 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
     })
   }
   document.addEventListener('keydown', (ev) => {
-    if (ev.altKey || ev.metaKey || ev.ctrlKey || ev.isComposing || quiet()) return
+    if (ev.defaultPrevented || ev.altKey || ev.metaKey || ev.ctrlKey || ev.isComposing || quiet()) return
+    if (ev.target.matches?.('input[type=range]')) return
     // A held Enter repeats native clicks. One press is one jump, as with Space.
     if (ev.key === 'Enter' && ev.repeat && ev.target === action) return ev.preventDefault()
     const keys = ['Space', 'ArrowUp', 'KeyW', 'KeyP', 'Escape', 'KeyR', 'KeyC']
@@ -413,7 +460,6 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   })
   document.addEventListener('visibilitychange', () => {
     visible = !document.hidden
-    tickClock()
     visibility()
   })
   window.addEventListener('pagehide', () => {
@@ -436,47 +482,40 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   } else window.addEventListener('resize', resize)
   reduced.addEventListener?.('change', (e) => {
     motion = !e.matches
+    if (!motion) {
+      scene.clearEffects()
+      flights.sync(run.lights)
+    }
     applyPause()
-    draw()
-    wake()
+    refresh()
   })
   panels()
   if (!window.ResizeObserver) resize()
-  // Paint the title before asking for any artwork.
-  requestAnimationFrame(() =>
-    setTimeout(() => {
-      scene.load()
-      const settle = () => {
-        if (!scene.w) return setTimeout(settle, 60)
-        scene.prepare()
-        draw()
-      }
-      const refresh = (tries) => {
-        if (scene.ready) return draw()
-        if (tries) setTimeout(refresh, 80, tries - 1)
-      }
-      refresh(150)
-      setTimeout(settle, 250)
-    }, 0)
-  )
   return {
     setBest,
     setOutfit,
     // The link page hides the game without removing it.
     show(value) {
-      inView = value
+      shown = value
       if (value) {
-        // The first visit already stands at the start.
+        inView = true
+        // Reset before Play is exposed. A tap during the opening animation
+        // must survive the handoff of keyboard focus.
         if (run.time || run.status !== 'ready') reset()
-        action.focus({ preventScroll: true })
-      }
-      if (value) {
-        setSound(!muted())
-        sound.ready()
-      }
+        sound.want(!muted())
+        controls.show()
+      } else controls.close()
       visibility()
-      // Whoever pressed the cat has already asked for this.
-      if (value && navigator.userActivation?.hasBeenActive) listen()
+    },
+    // Called after the closing animation, once its last frame is hidden.
+    release() {
+      if (!shown && scene.release?.()) dirty = true
+    },
+    focus() {
+      // A setting may already have keyboard focus during the opening iris.
+      if (!root.contains(document.activeElement)) action.focus({ preventScroll: true })
+      sound.ready()
+      if (navigator.userActivation?.hasBeenActive) listen()
     },
   }
 }

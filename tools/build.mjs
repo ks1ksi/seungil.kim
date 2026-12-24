@@ -21,6 +21,7 @@ const icons = [
 const cat = { still: 'cheese-sits.webp', moves: 'cheese-moves.webp', looks: 'cheese-looks.webp', treats: 'cheese-treats.webp', meow: 'cheese-meow.mp3', purr: 'cheese-purr.mp3', eats: 'cheese-eats.mp3' }
 const gameFile = 'cheese-rush.js'
 const liveFile = 'cheese-live.js'
+const careFile = 'cheese-care.js'
 // Loaded by the game itself.
 const art = {
   plaid: 'cheese-plaid.webp',
@@ -74,7 +75,7 @@ const bundle = (entry, define) =>
     minify: true,
     target: 'es2020',
     legalComments: 'none',
-    loader: { '.webp': 'dataurl', '.frag': 'text' },
+    loader: { '.webp': 'dataurl', '.frag': 'text', '.css': 'text' },
     define,
   }).outputFiles[0].text.trim()
 const styles = (name) =>
@@ -148,6 +149,7 @@ export function render({ standalone = false, client } = {}, brand = artwork()) {
     purr: url(cat.purr),
     eats: url(cat.eats),
     live: script(liveFile, liveScript()),
+    care: script(careFile, bundle('src/home/care.mjs')),
     game: script(gameFile, game),
   }
   const arrow = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M5 3h8v8"/></svg>'
@@ -167,6 +169,7 @@ export function files() {
   const brand = artwork()
   const result = new Map([['index.html', Buffer.from(render({}, brand))], ...brand.entries])
   result.set('assets/' + liveFile, Buffer.from(liveScript()))
+  result.set('assets/' + careFile, Buffer.from(bundle('src/home/care.mjs')))
   result.set('assets/' + gameFile, Buffer.from(gameScript(false, brand)))
   for (const file of ['robots.txt', 'sitemap.xml', '_headers', '_redirects'])
     result.set(file, readFileSync('static/' + file))

@@ -1,8 +1,7 @@
 const { chromium, webkit, firefox } = require('playwright-core'),
   assert = require('node:assert/strict')
-const site = process.argv[2] || require('node:url').pathToFileURL(process.cwd() + '/dist/index.html').href
-// The game sits behind the cat. #cheese opens it directly.
-const url = site + '#cheese'
+const serve = require('./serve.cjs')
+let site, url
 const opened = (page) => page.locator('.home').waitFor({ state: 'hidden' })
 async function inspect(engine) {
   const b = await engine.launch(engine === chromium ? { executablePath: engine.executablePath() } : {})
@@ -171,13 +170,28 @@ async function inputs(engine) {
       [390, 844, 2, 780],
       [390, 844, 3, 975],
       [272, 844, 2, 544],
+      [1440, 900, 2, 1960],
     ]) {
-      const phone = await b.newPage({ viewport: { width, height }, deviceScaleFactor })
-      await phone.goto(url)
-      await opened(phone)
-      await phone.locator('.rk-cheese').waitFor({ state: 'visible' })
-      assert.equal(await phone.locator('.rk-sky').evaluate((canvas) => canvas.width), expected)
-      await phone.close()
+      const screen = await b.newPage({ viewport: { width, height }, deviceScaleFactor })
+      await screen.addInitScript(() => {
+        // The first layer fills the whole stage. An extra column from
+        // rounding would make the browser scale the sky every frame.
+        const draw = CanvasRenderingContext2D.prototype.drawImage
+        CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
+          if (this.canvas.classList.contains('rk-sky')) {
+            window.skyPixels = [image.width, image.height]
+            CanvasRenderingContext2D.prototype.drawImage = draw
+          }
+          return draw.call(this, image, ...args)
+        }
+      })
+      await screen.goto(url)
+      await opened(screen)
+      await screen.locator('.rk-cheese').waitFor({ state: 'visible' })
+      const pixels = await screen.locator('.rk-sky').evaluate((canvas) => [canvas.width, canvas.height])
+      assert.equal(pixels[0], expected)
+      assert.deepEqual(await screen.evaluate(() => window.skyPixels), pixels)
+      await screen.close()
     }
     console.log(engine.name(), 'newcomer tip, sharp canvas, second finger, settings, held Enter and pause after a loss passed')
   } finally {
@@ -185,9 +199,16 @@ async function inputs(engine) {
   }
 }
 ;(async () => {
-  for (const engine of [chromium, webkit, firefox]) {
-    await inspect(engine)
-    await inputs(engine)
+  const server = process.argv[2] ? null : await serve()
+  try {
+    site = process.argv[2] || server.url
+    url = site + '#cheese'
+    for (const engine of [chromium, webkit, firefox]) {
+      await inspect(engine)
+      await inputs(engine)
+    }
+  } finally {
+    server?.close()
   }
 })().catch((e) => {
   console.error(e)

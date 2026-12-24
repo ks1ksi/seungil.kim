@@ -8,12 +8,14 @@ const skies = {
 }
 export function sky(name, w, h, ground, k) {
   const p = skies[name]
-  const c = sheet(w * k, h * k)
+  // Match Scene.resize exactly. Ceil can turn 1960.0000000000002 into
+  // an extra transparent column and force a full-screen resample.
+  const c = sheet(Math.round(w * k), Math.round(h * k))
   c.setTransform(k, 0, 0, k, 0, 0)
   const ramp = c.createLinearGradient(0, 0, 0, ground)
   p.ramp.forEach((color, i) => ramp.addColorStop(i / (p.ramp.length - 1), color))
   c.fillStyle = ramp
-  c.fillRect(0, 0, w, h)
+  c.fillRect(0, 0, c.canvas.width / k, c.canvas.height / k)
   dots(c, w, ground, p.dot, 5, (x, y) => clamp((y - ground * 0.3) / (ground * 0.7)) * 0.75)
   const r = clamp(w * 0.17, 52, 74)
   const x = w * 0.68

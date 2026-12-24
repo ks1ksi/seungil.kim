@@ -13,6 +13,7 @@ export async function bundle(contents) {
     minify: true,
     charset: 'utf8',
     target: 'es2020',
+    loader: { '.css': 'text' },
     plugins: [
       {
         name: 'preview-portraits',

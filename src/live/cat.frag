@@ -107,6 +107,10 @@ vec3 alb(vec3 p,float id,vec3 n,inout float fl){
    return c;}
   fl=1.;return vec3(1.,.97,.92);}
 void main(){vec2 at=stage==0?gl_FragCoord.xy*tile:stage==1?gl_FragCoord.xy*2.:gl_FragCoord.xy;
+ // A tile whose thick ray missed cannot contribute any fine hits. The
+ // half and full resolution pass address the same tile for each pixel.
+ float depth=stage==0?0.:texelFetch(C,ivec2(at/tile),0).w;
+ if(depth>50.){o0=vec4(0);o1=vec4(0,0,0,99);return;}
  if(stage==2){ivec2 q=ivec2(at*.5),z=textureSize(D,0)-1;vec4 c=texelFetch(D,q,0);vec4 e=vec4(0);
   for(int y=-1;y<2;y++)for(int x=-1;x<2;x++)e=max(e,abs(texelFetch(D,clamp(q+ivec2(x,y),ivec2(0),z),0)-c));
   if(max(max(e.x,e.y),max(e.z,e.w))<.012){o0=c;o1=c.a>0.?texelFetch(E,q,0):vec4(0,0,0,99);return;}}
@@ -115,7 +119,7 @@ void main(){vec2 at=stage==0?gl_FragCoord.xy*tile:stage==1?gl_FragCoord.xy*2.:gl
  float mid=length(ta-ro),t=0.,id=0.;bool hit=false;
  if(stage==0){float thick=tile*1.5*fov/R.y;o1.w=99.;vec2 span=aim(ro,rd,thick);if(on==0)return;t=span.x;for(int i=0;i<60;i++){float d=map(ro+rd*t).x*.86-thick*t;if(d<.004)break;t+=d;if(t>span.y)return;}o1=vec4(0,0,0,t-mid-.02);return;}
  vec2 span=aim(ro,rd,0.);if(on==0)return;
- t=max(span.x,texelFetch(C,ivec2(at/tile),0).w+mid);if(t>span.y)return;
+ t=max(span.x,depth+mid);if(t>span.y)return;
  for(int i=0;i<90;i++){vec2 h=map(ro+rd*t);if(h.x<.0009*t){hit=true;id=h.y;break;}t+=h.x*.86;if(t>span.y)break;}
  if(!hit)return;
  vec3 p=ro+rd*t,n=nor(p);float fl=0.;vec3 c=alb(p,id,n,fl);

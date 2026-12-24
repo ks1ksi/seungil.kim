@@ -1,5 +1,4 @@
 import frames from './frames.json'
-import { muted, mute } from '../mute.mjs'
 
 const home = document.querySelector('.home')
 const cat = home.querySelector('.cat')
@@ -44,25 +43,37 @@ const sway = ['tail-1', 'tail-0.75', 'tail-0.5', 'tail-0.25', '', 'tail0.25', 't
 function patch(sheet, name) {
   if (!name || !loaded(sheet)) return
   const [x, y, l, t, w, h] = frames[name]
+  c.clearRect(l, t, w, h)
   c.drawImage(sheet, x, y, w, h, l, t, w, h)
 }
-// The still picture stays underneath. Only the box that changes is repainted.
+// Every tail frame occupies the same rectangle. Keep the rest of Cheese
+// intact unless the head has moved or overlaps it (sleeping or eating).
+function compose(still, nextHead, nextTail, sameSize) {
+  if (sameSize && nextHead === head && nextTail !== tail) {
+    const [, , l, t, w, h] = frames[nextTail || tail]
+    if (!head || frames[head][3] + frames[head][5] <= t) {
+      if (nextTail) patch(moves, nextTail)
+      else {
+        c.clearRect(l, t, w, h)
+        c.drawImage(still, l, t, w, h, l, t, w, h)
+      }
+      return
+    }
+  }
+  c.clearRect(0, 0, full.width, full.height)
+  c.drawImage(still, 0, 0, full.width, full.height)
+  patch(moves, nextTail)
+  patch(nextHead[0] === 'g' ? looks : moves, nextHead)
+}
 function redraw(nextHead, nextTail) {
   const width = Math.min(full.width, Math.round(cat.clientWidth * (window.devicePixelRatio || 1)))
   if (nextHead === head && nextTail === tail && width === shownAt) return
+  const still = cat.querySelector('img')
+  if (!width || !loaded(still) || !loaded(moves)) return
+  compose(still, nextHead, nextTail, width === shownAt)
   head = nextHead
   tail = nextTail
-  const still = cat.querySelector('img')
-  if (!loaded(still) || !loaded(moves)) return
   shownAt = width
-  c.clearRect(0, 0, full.width, full.height)
-  c.drawImage(still, 0, 0, full.width, full.height)
-  for (const [sheet, name] of [[moves, tail], [head[0] === 'g' ? looks : moves, head]]) {
-    if (!name || !loaded(sheet)) continue
-    const [, , l, t, w, h] = frames[name]
-    c.clearRect(l, t, w, h)
-    patch(sheet, name)
-  }
   // Safari keeps outlines smooth only when it never shrinks by more than half.
   let from = full
   if (width < half.width) {
@@ -124,7 +135,7 @@ function live() {
   if (alive) alive.wake()
   else redraw(face(t), calm.matches ? '' : sway[Math.round(k * 8)])
   const text = t < purring ? 'purr~' : t < speech.until ? speech.text : smiling && !dozing ? 'meow?' : ''
-  if (text) words.textContent = text
+  if (text && text !== words.textContent) words.textContent = text
   words.classList.toggle('on', !!text)
   if (!calm.matches) {
     if (dozing && tick % 22 === 0) puff('z', ...spot(0.5, 0.12), { x: -30, y: -70, size: 22, time: 1900 })
@@ -250,7 +261,7 @@ function touchTail(x, y, reach = 0.075) {
 
 // Throw a treat from anywhere on the yellow part.
 const header = home.querySelector('header')
-// The menu comes with the live Cheese. Until then nothing can be served.
+// Treats and the volume control arrive together after the links.
 let serve
 const hands = {
   home,
@@ -279,7 +290,7 @@ const hands = {
 // Fetches the pictures of the treats and the voice, once the page itself has settled.
 function stock() {
   serve ??= window.cheeseTreats?.(hands)
-  if (!muted()) call()
+  voice?.stock()
 }
 function feed(x, y) {
   stir(true)
@@ -288,31 +299,8 @@ function feed(x, y) {
   serve?.(x, y)
 }
 header.addEventListener('click', (e) => {
-  if (button.contains(e.target) || speaker.contains(e.target) || onTail || !ready() || String(window.getSelection())) return
+  if (button.contains(e.target) || e.target.closest('.cheese-audio') || onTail || !ready() || String(window.getSelection())) return
   feed(e.clientX, e.clientY)
-})
-
-// Cheese has a voice, but only for those who touch Cheese. A finger counts as a
-// press for the browser when it lifts, a mouse when it goes down.
-const call = () => (voice ??= window.cheeseVoice?.(files))
-function hear(e) {
-  if (muted() || home.hidden || !(onTail || header.contains(e.target))) return
-  call()
-  voice?.wake()
-}
-for (const name of ['pointerup', 'keydown']) window.addEventListener(name, hear, true)
-
-const speaker = home.querySelector('.sound')
-const showSound = () => speaker.setAttribute('aria-pressed', String(!muted()))
-speaker.hidden = !(window.AudioContext || window.webkitAudioContext)
-showSound()
-speaker.addEventListener('click', () => {
-  mute(!muted())
-  showSound()
-  if (muted()) return voice?.hush()
-  call()
-  voice?.wake()
-  voice?.say()
 })
 
 document.addEventListener('visibilitychange', () => {
@@ -327,8 +315,8 @@ window.addEventListener(
   'pointerdown',
   (e) => {
     stir()
-    onTail = !home.hidden && !e.target.closest?.('a') && ready() && touchTail(e.clientX, e.clientY, e.pointerType === 'mouse' ? undefined : 0.11)
-    hear(e)
+    onTail = !home.hidden && !e.target.closest?.('a, .cheese-audio') && ready() && touchTail(e.clientX, e.clientY, e.pointerType === 'mouse' ? undefined : 0.11)
+    voice?.hear(e)
     if (onTail) voice?.say({ clip: 'hey' })
   },
   { passive: true }
@@ -353,75 +341,95 @@ for (const a of home.querySelectorAll('a'))
 
 // ---- The way into the night ----------------------------------------------
 const theme = document.querySelector('meta[name=theme-color]')
-let night, script, opened, moving
+let night, script, app, opened, moving
+let visit = 0,
+  retries = 0
 function fetchGame() {
   if (script) return script
-  night = document.createElement('div')
-  night.className = 'night'
-  night.hidden = true
-  document.body.append(night)
   return (script = new Promise((done, fail) => {
     const s = document.createElement('script')
-    s.onload = () => done(window.cheeseRush)
-    s.onerror = () => {
+    const failed = () => {
       s.remove()
-      night.remove()
       script = null
+      retries++
       fail(new Error('The game did not load'))
     }
-    s.src = files.game
-    // The markup needs its container first, and its size once it is shown.
+    // An empty response can be cached as a successful script. Retry with
+    // a fresh URL, keeping the build's version parameter.
+    s.onload = () => (typeof window.mountCheese === 'function' ? done(window.mountCheese) : failed())
+    s.onerror = failed
+    s.src = files.game + (retries ? '&retry=' + retries : '')
     document.head.append(s)
   }))
 }
 function iris(from, to) {
+  moving?.cancel()
+  if (calm.matches || !night.animate) return Promise.resolve()
   const box = button.getBoundingClientRect()
   const x = box.left + box.width / 2
   const y = box.top + box.height * 0.45
   const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
   const circle = (k) => `circle(${k * far}px at ${x}px ${y}px)`
-  if (calm.matches || !night.animate) return Promise.resolve()
   moving = night.animate({ clipPath: [circle(from), circle(to)] }, { duration: 620, easing: 'cubic-bezier(.7,0,.2,1)', fill: 'both' })
   return moving.finished.catch(() => {})
 }
 async function open(quick) {
   if (opened) return
+  const id = ++visit
   opened = true
   serve?.cancel()
   voice?.interrupt()
   const game = fetchGame()
   smile(true)
+  if (!night) {
+    night = document.createElement('div')
+    night.className = 'night'
+    document.body.append(night)
+  }
   night.hidden = false
   theme.content = '#0b0730'
   const shown = quick ? Promise.resolve() : iris(0, 1)
   try {
-    const app = await game
-    if (!opened) return
+    const mount = await game
+    if (id !== visit) return
+    app ??= mount(night)
+    // Play is tappable before the opening circle has finished expanding.
+    app.show(true)
     await shown
-    if (!opened) return
+    if (id !== visit) return
     home.hidden = true
     moving?.cancel()
-    app.show(true)
+    app.focus()
   } catch {
     // Offline: the links are what matters, so come straight back to them.
+    if (id !== visit) return
     opened = false
-    if (location.hash) history.replaceState(null, '', location.pathname)
+    moving?.cancel()
+    night.remove()
+    night = null
+    home.hidden = false
+    voice?.show()
+    if (location.hash === '#cheese') history.replaceState(null, '', location.pathname + location.search)
     theme.content = '#ffd33d'
+    idle()
     smile(false)
   }
 }
 async function close() {
   if (!opened) return
+  const id = ++visit
   opened = false
   busy = now()
-  window.cheeseRush?.show(false)
-  showSound()
+  app?.show(false)
   home.hidden = false
+  voice?.show()
   theme.content = '#ffd33d'
+  idle()
   smile(false)
   await iris(1, 0)
-  if (opened) return
+  if (id !== visit) return
   night.hidden = true
+  app?.release?.()
   moving?.cancel()
   button.focus({ preventScroll: true })
 }
@@ -429,7 +437,7 @@ const follow = () => (location.hash === '#cheese' ? open() : close())
 window.addEventListener('popstate', follow)
 window.leaveCheese = () => {
   if (history.state?.cheese) return history.back()
-  history.replaceState(null, '', location.pathname)
+  history.replaceState(null, '', location.pathname + location.search)
   close()
 }
 button.addEventListener('click', (e) => {
@@ -451,7 +459,7 @@ function begin() {
   if (calm.matches || opened) return
   // Hello, once, so that people on a phone also notice that Cheese is awake.
   setTimeout(() => {
-    if (smiling || now() < act.until || now() < purring) return
+    if (opened || calm.matches || smiling || now() < act.until || now() < purring) return
     say('hi!', 1500)
     perform(['wave0', 'wave1'], 190, 1500)
   }, 700)
@@ -465,15 +473,39 @@ function pictures() {
   alive = null
   moves = picture(files.moves)
   moves.onload = greeted ? live : begin
-  if (!calm.matches && window.matchMedia('(hover: hover)').matches) looks = picture(files.looks)
+  loadLooks()
 }
+function loadLooks() {
+  if (moves && !calm.matches && window.matchMedia('(hover: hover)').matches) looks ??= picture(files.looks)
+}
+calm.addEventListener?.('change', () => {
+  if (calm.matches) {
+    lookAhead()
+    serve?.cancel()
+    for (const effect of home.querySelectorAll('.fx')) effect.remove()
+  } else loadLooks()
+  if (ready()) live()
+})
 const stage = canvas.cloneNode()
 const width = () => Math.max(120, Math.min(1000, Math.round(cat.clientWidth * (window.devicePixelRatio || 1))))
 const read = (t) =>
   home.hidden || document.hidden
     ? null
     : { act: face(t), aim: gaze, tail: t < flicking ? 17 : dozing ? 0.55 : 1.4, calm: calm.matches, asleep: dozing && t > act.until }
+// A direct #cheese visit doesn't need a second renderer behind the game.
+let started = false
 async function idle() {
+  if (started || opened || document.readyState !== 'complete') return
+  started = true
+  if (!voice) {
+    const care = document.createElement('script')
+    care.src = files.care
+    care.onload = () => {
+      voice ??= window.cheeseCare?.(home, files, () => onTail)
+      if (!opened) voice?.show()
+    }
+    document.head.append(care)
+  }
   try {
     await (window.cheeseScript ??= new Promise((done, fail) => {
       const script = document.createElement('script')
@@ -482,6 +514,10 @@ async function idle() {
       script.src = files.live
       document.head.append(script)
     }))
+    if (opened) {
+      started = false
+      return
+    }
     alive = await window.cheeseLive(stage, width, read, pictures, { software: 'software' in document.documentElement.dataset })
   } catch {}
   if (!alive) return pictures()

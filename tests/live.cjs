@@ -3,9 +3,8 @@
 const { chromium } = require('playwright-core')
 const { buildSync } = require('esbuild')
 const assert = require('node:assert/strict')
-const { createServer } = require('node:http')
 const { readFileSync } = require('node:fs')
-const { resolve } = require('node:path')
+const serve = require('./serve.cjs')
 
 const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 
@@ -13,7 +12,7 @@ async function model(browser) {
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  await page.goto('file://' + resolve('tools/toon/model.html'))
+  await page.setContent(readFileSync('tools/toon/model.html', 'utf8'))
   await page.evaluate(
     buildSync({
       stdin: {
@@ -99,7 +98,16 @@ async function onPage(browser, origin) {
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('request', (r) => asked.push(new URL(r.url()).pathname))
   await page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => (document.documentElement.dataset.software = ''))
+    document.addEventListener('DOMContentLoaded', () => {
+      document.documentElement.dataset.software = ''
+      // A software GPU can block the next animation frame longer than a
+      // speech bubble lasts. Observe what actually appears as it changes.
+      const bubble = document.querySelector('.cat span')
+      window.spoken = []
+      new MutationObserver(() => {
+        if (bubble.classList.contains('on')) window.spoken.push(bubble.textContent)
+      }).observe(bubble, { attributes: true, childList: true })
+    })
     // Remember the drawing, to look at it and to break it later.
     const get = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = function (kind, options) {
@@ -110,9 +118,8 @@ async function onPage(browser, origin) {
   })
   await page.goto(origin)
   await page.locator('.home.playful').waitFor({ timeout: 40000 })
-  const says = (text) => page.waitForFunction((t) => document.querySelector('.cat .on')?.textContent === t, text)
   const look = () => page.evaluate(() => document.querySelector('.cat canvas').toDataURL())
-  await says('hi!')
+  await page.waitForFunction(() => window.spoken.includes('hi!'))
   await page.waitForTimeout(2200)
   await page.mouse.move(20, 20)
   await page.waitForTimeout(900)
@@ -120,21 +127,45 @@ async function onPage(browser, origin) {
   await page.waitForTimeout(400)
   assert.notEqual(left, await look(), 'the tail sways')
   await page.mouse.click(330, 20)
-  await page.waitForFunction(() => /^(tuna!!|got it!|churu~)$/.test(document.querySelector('.cat .on')?.textContent))
+  await page.waitForFunction(() => window.spoken.some((text) => /^(tuna!!|got it!|churu~)$/.test(text)))
   assert.ok(!asked.some((path) => /moves|looks/.test(path)), 'a live Cheese needs no pictures')
 
   // The game keeps the live Cheese, and both survive a lost GPU.
   await page.locator('.cat button').click()
   await page.locator('#skyline-cat[data-mode=ready]').waitFor()
-  await page.waitForFunction(() => window.drawings.length === 2)
-  await page.waitForTimeout(1500)
+  // The second context belongs to both the live cat and the street.
+  await page.waitForFunction(() => document.querySelector('.rk-world') === window.drawings[1]?.canvas, null, {
+    timeout: 40000,
+  })
+  assert.equal(await page.evaluate(() => {
+    const world = document.querySelector('.rk-world')
+    const sky = document.querySelector('.rk-sky')
+    return window.drawings.length === 2 && world.width === sky.width && world.height === sky.height
+  }), true)
   assert.ok(!asked.some((path) => /plaid\.webp|flower\.webp/.test(path) && !/cut-/.test(path)))
+  // Neither renderer has a pending animation to discover a lost context.
+  // The visible title should still repaint with its fallback artwork.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.locator('.rk-pause[aria-pressed=true]').waitFor()
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  // Hiding the game releases all its textures. The same program must
+  // paint a full-size frame on re-entry even with reduced motion enabled.
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => document.querySelector('.night').hidden && window.drawings[1].canvas.width === 1)
+  await page.locator('.cat button').click()
+  await page.waitForFunction(() => {
+    const world = document.querySelector('.rk-world')
+    const sky = document.querySelector('.rk-sky')
+    return world === window.drawings[1].canvas && world.width > 1 && world.width === sky.width
+  })
+  assert.equal(await page.evaluate(() => window.drawings.length), 2)
   await page.evaluate(() => window.drawings.forEach((gl) => gl.getExtension('WEBGL_lose_context').loseContext()))
   await page.waitForRequest(/cheese-plaid/, { timeout: 5000 }).catch(() => {})
   assert.ok(
     asked.some((path) => path.endsWith('/cheese-plaid.webp')),
     'the game falls back to pictures',
   )
+  await page.locator('.rk-world').waitFor({ state: 'detached' })
   await page.keyboard.press('Escape')
   await page.waitForTimeout(1200)
   assert.ok(
@@ -148,24 +179,17 @@ async function onPage(browser, origin) {
 }
 
 async function run() {
-  const types = { html: 'text/html', js: 'text/javascript', webp: 'image/webp' }
-  const server = createServer((req, res) => {
-    const path = req.url.split('?')[0]
-    try {
-      const file = resolve('dist', path === '/' ? 'index.html' : path.slice(1))
-      res.writeHead(200, { 'Content-Type': types[file.split('.').pop()] || 'application/octet-stream' })
-      res.end(readFileSync(file))
-    } catch {
-      res.writeHead(404).end()
-    }
-  })
-  await new Promise((done) => server.listen(0, '127.0.0.1', done))
-  const browser = await chromium.launch({ executablePath: chromium.executablePath(), args })
-  // One after the other: software rendering takes every core it can get.
-  await onPage(browser, 'http://127.0.0.1:' + server.address().port + '/')
-  await model(browser)
-  await browser.close()
-  server.close()
+  const server = await serve()
+  let browser
+  try {
+    browser = await chromium.launch({ executablePath: chromium.executablePath(), args })
+    // One after the other: software rendering takes every core it can get.
+    await onPage(browser, server.url)
+    await model(browser)
+  } finally {
+    await browser?.close()
+    server.close()
+  }
 }
 run().catch((e) => {
   console.error(e)

@@ -9,14 +9,16 @@ const ease = (t) => t * t * (3 - 2 * t)
 // Never read layout during a flight. Re-measure when a phone rotates or the
 // gauge reflows; retain the normalized point where Cheese caught the star.
 export class Flights {
-  constructor(root, lights, arrive) {
+  constructor(root, gauge, arrive) {
     this.root = root
-    this.lights = lights
+    this.gauge = gauge
+    this.lights = [...gauge.children]
     this.arrive = arrive
     this.jobs = []
+    this.cursor = { x: 0, y: 0 }
     this.canvas = root.querySelector('.rk-flights')
     this.c = this.canvas.getContext('2d')
-    this.slots = lights.map((light) => {
+    this.slots = this.lights.map((light) => {
       const slot = document.createElement('canvas')
       slot.width = slot.height = 48
       starIcon(slot.getContext('2d'))
@@ -30,6 +32,18 @@ export class Flights {
     this.w = scene.w
     this.h = box.height * scale
     this.worldH = stage.height * scale
+    if (!this.gauge.hidden) this.measure(box)
+    const k = Math.min(scene.k, 3)
+    this.canvas.width = Math.round(this.w * k)
+    this.canvas.height = Math.round(this.h * k)
+    this.c.setTransform(k, 0, 0, k, 0, 0)
+    this.dirty = false
+  }
+  // On the title screen the gauge has display:none. Its first real boxes
+  // are available when Play reveals it, even if the viewport never changes.
+  measure(box = this.root.getBoundingClientRect()) {
+    if (!this.w || !box.width) return
+    const scale = this.w / box.width
     this.targets = this.slots.map((slot) => {
       const b = slot.getBoundingClientRect()
       return {
@@ -38,21 +52,38 @@ export class Flights {
         size: Math.max(4, b.width * scale * 0.45),
       }
     })
-    const k = Math.min(scene.k, 3)
-    this.canvas.width = Math.round(this.w * k)
-    this.canvas.height = Math.round(this.h * k)
-    this.c.setTransform(k, 0, 0, k, 0, 0)
+  }
+  // The gauge trail occupies a small fraction of a phone-sized canvas.
+  // Include the previous frame's strokes, round joins and antialiased edges.
+  cover(x, y, r) {
+    if (!this.dirty) {
+      this.left = this.right = x
+      this.top = this.bottom = y
+      this.dirty = true
+    }
+    this.left = Math.min(this.left, x - r)
+    this.right = Math.max(this.right, x + r)
+    this.top = Math.min(this.top, y - r)
+    this.bottom = Math.max(this.bottom, y + r)
   }
   wipe() {
-    this.c.clearRect(0, 0, this.w || 1, this.h || 1)
+    if (!this.dirty) return
+    this.c.clearRect(this.left, this.top, this.right - this.left, this.bottom - this.top)
+    this.dirty = false
   }
-  clear() {
+  sync(count) {
     this.jobs.length = 0
     this.wipe()
-    for (const light of this.lights) {
-      light.removeAttribute('data-lit')
+    this.lights.forEach((light, index) => {
+      light.toggleAttribute('data-lit', index < count)
       light.removeAttribute('data-catch')
-    }
+    })
+  }
+  dim(index) {
+    this.lights[index].removeAttribute('data-lit')
+    // At low refresh rates the flight and first countdown tick can end in
+    // the same frame. The later paint must not turn the spent light back on.
+    for (const job of this.jobs) if (job.index === index) job.dimmed = true
   }
   start(index, at, scene, run, source, motion) {
     const job = {
@@ -70,7 +101,7 @@ export class Flights {
   finish(job, animate) {
     job.arrived = true
     const light = this.lights[job.index]
-    light.setAttribute('data-lit', '')
+    if (!job.dimmed) light.setAttribute('data-lit', '')
     if (animate) light.setAttribute('data-catch', '')
     this.arrive(job.index)
   }
@@ -80,7 +111,9 @@ export class Flights {
     const y = job.catY * this.worldH
     if (t < 0.16) {
       const q = ease(t / 0.16)
-      return [mix(job.x * this.w, x, q), mix(job.y * this.worldH, y, q)]
+      this.cursor.x = mix(job.x * this.w, x, q)
+      this.cursor.y = mix(job.y * this.worldH, y, q)
+      return this.cursor
     }
     const q = ease((t - 0.16) / 0.84)
     // A swooping arc with a vertical approach to the chosen star.
@@ -88,7 +121,9 @@ export class Flights {
     const rise = 14 + 0.045 * Math.abs(span)
     const side = span > 0 ? 26 : -22
     const u = 1 - q
-    return [x + span * (1 - u * u) + 3 * u * u * q * side, y + (dest.y - y) * q * q - 3 * q * u * rise]
+    this.cursor.x = x + span * (1 - u * u) + 3 * u * u * q * side
+    this.cursor.y = y + (dest.y - y) * q * q - 3 * q * u * rise
+    return this.cursor
   }
   paint(t) {
     if (!this.jobs.length || !this.targets) return
@@ -107,6 +142,7 @@ export class Flights {
           this.jobs.splice(n, 1)
           continue
         }
+        this.cover(target.x, target.y, 26)
         c.strokeStyle = '#ffe95c'
         c.lineWidth = 3 * (1 - k)
         star(c, target.x, target.y, 7 + k * 14, 0.6, 9, k)
@@ -116,7 +152,8 @@ export class Flights {
       const p = age / flightTime
       for (let j = 9; j > 0; j--) {
         if (p - j * 0.02 < 0) continue
-        const [x, y] = this.point(job, target, p - j * 0.02)
+        const { x, y } = this.point(job, target, p - j * 0.02)
+        this.cover(x, y, 6)
         c.globalAlpha = 1 - j / 10
         c.fillStyle = j > 4 ? '#ff7a3c' : '#ffe95c'
         c.beginPath()
@@ -124,7 +161,8 @@ export class Flights {
         c.fill()
       }
       c.globalAlpha = 1
-      const [x, y] = this.point(job, target, p)
+      const { x, y } = this.point(job, target, p)
+      this.cover(x, y, Math.max(8, target.size) + 5)
       star(c, x, y, mix(7.4, target.size, p) + Math.sin(Math.PI * p), 0.5, 5, age * 9 - 1.57)
       sticker(c, '#ffd93b', 0.9, 0.9)
     }

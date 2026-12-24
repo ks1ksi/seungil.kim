@@ -1,0 +1,84 @@
+.cheese-audio {
+  position:relative;
+  flex:none;
+  pointer-events:auto;
+  cursor:default;
+  z-index:4;
+}
+.cheese-audio[hidden], .cheese-audio [hidden] {display:none!important}
+.cheese-audio .volume-hint,
+#skyline-cat .rk-hud .volume-hint,
+.cheese-audio .volume-panel {
+  position:absolute;
+  box-sizing:border-box;
+  top:calc(100% + 2px);
+  right:0;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-height:44px;
+  padding:0 13px;
+  color:#fff8dc;
+  background:#24103f;
+  font:650 13px/1.3 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+  border:1px solid #fff4;
+  border-radius:14px;
+  white-space:nowrap;
+  box-shadow:0 5px 16px #1007242b;
+  text-shadow:none;
+  touch-action:manipulation;
+}
+.cheese-audio .volume-hint, #skyline-cat .rk-hud .volume-hint {
+  cursor:pointer;
+  min-height:32px;
+  border-radius:30px;
+}
+.cheese-audio .volume-hint:after {
+  content:"";
+  width:0;height:0;border:5px solid transparent;
+  border-bottom-color:#24103f;
+  position:absolute;top:-10px;right:17px;
+}
+.cheese-audio input {
+  width:clamp(120px,35vw,165px);
+  height:44px;
+  cursor:pointer;
+  padding:0;
+  margin:0;
+  accent-color:#ffd33d;
+  color-scheme:dark;
+  touch-action:pan-y;
+}
+.cheese-audio .volume-panel span {min-width:4ch;text-align:right}
+.cheese-audio input:focus-visible,.cheese-audio .volume-hint:focus-visible {outline:2px solid #ffd33d;outline-offset:-3px}
+/* Keep the name and the Play button clear even on a short screen. */
+@media (max-height:620px) {
+  .home .volume-panel {top:calc(100% - 12px)}
+}
+@media (max-height:500px) and (orientation:landscape) {
+  #skyline-cat .volume-panel {
+    --track:min(50svh,155px);
+    display:grid;
+    grid-template:var(--track) auto / 44px;
+    justify-items:center;
+    overflow:hidden;
+    right:-21px;
+    padding:9px 1px;
+    gap:4px;
+  }
+  /* WebKit can paint a vertical native range's fill from the opposite
+     end to its thumb. Rotate the complete horizontal control together. */
+  #skyline-cat .volume-panel input {width:var(--track);transform:rotate(-90deg);touch-action:none}
+  #skyline-cat .volume-panel span {text-align:center}
+}
+@media (max-width:540px) and (max-height:500px) and (orientation:landscape) {
+  #skyline-cat .rk-hud .volume-hint {
+    right:-39px;width:68px;min-height:42px;white-space:normal;word-break:keep-all;font-size:12px;padding:0 5px;border-radius:13px
+  }
+  #skyline-cat .volume-hint:after {right:50px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .cheese-audio .volume-hint,.cheese-audio .volume-panel {animation:volume-in .16s ease-out}
+  @keyframes volume-in {from{opacity:0;transform:translateY(-3px)}}
+}

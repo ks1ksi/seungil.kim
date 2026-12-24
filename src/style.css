@@ -81,6 +81,7 @@
   user-select: none;
   -webkit-user-select: none;
 }
+#skyline-cat .rk-world,
 #skyline-cat .rk-sky,
 #skyline-cat .rk-action {
   position: absolute;
@@ -89,6 +90,7 @@
   height: 100%;
   display: block;
 }
+#skyline-cat .rk-world,
 #skyline-cat .rk-sky {
   z-index: -1;
 }

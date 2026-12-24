@@ -1,3 +1,4 @@
+import { street, StreetError } from './batch.mjs'
 import frames from './frames.json'
 import first from './cheese-first.webp'
 import { INK, clamp, mix, easeOut, pop, random, sheet, star, sticker, dots, text } from './ink.mjs'
@@ -12,12 +13,28 @@ const CUT = 1.15
 const SHORT = 0.75
 // Canvas pixels. A device that cannot keep up steps down the list.
 const budgets = [2.4e6, 1.3e6, 7.5e5]
+const speeds = Array.from({ length: 14 }, (_, i) => {
+  const dice = random(i * 97 + 3)
+  dice()
+  return { length: dice(40, 150), rate: dice(520, 1100), start: dice(0, 900), at: dice(), height: dice(0.6, 2.2) }
+})
+const streaks = ['#fff', '#ffe95c', '#7df0ff']
+const colours = [[1, 1, 1], [1, 233 / 255, 92 / 255], [125 / 255, 240 / 255, 1]]
+const layers = [['far', 0.16], ['near', 0.42]]
 
-function picture(url) {
+// Keep the order of overlapping effects without copying the arrays every frame.
+function expire(list, time, tail = 0) {
+  let n = 0
+  for (const fx of list) if (time < fx.t + fx.life + tail) list[n++] = fx
+  list.length = n
+}
+
+function picture(url, refresh) {
   const entry = { image: null }
   const img = new Image()
   img.onload = () => {
     entry.image = img
+    refresh()
     if (window.createImageBitmap) createImageBitmap(img).then((b) => (entry.image = b)).catch(() => {})
   }
   img.src = url
@@ -25,12 +42,13 @@ function picture(url) {
 }
 
 export class Scene {
-  constructor(canvas, art = {}, korean = false) {
+  constructor(canvas, art = {}, korean = false, refresh = () => {}) {
     this.canvas = canvas
-    this.c = canvas.getContext('2d', { alpha: false })
+    this.c = canvas.getContext('2d')
     this.art = art
     this.korean = korean
-    this.first = picture(first)
+    this.refresh = refresh
+    this.first = picture(first, refresh)
     this.sheets = {}
     this.roofs = new WeakMap()
     this.flower = false
@@ -41,11 +59,14 @@ export class Scene {
     this.heat = this.last = 0
     this.clear()
   }
-  clear() {
+  clearEffects() {
     this.pows = []
     this.shots = []
     this.pops = []
     this.cutAt = this.bossAt = this.beatenAt = this.escapeAt = this.comboAt = this.hitAt = -100
+  }
+  clear() {
+    this.clearEffects()
     this.shown = 1
     this.cut = 0
     this.combo = 0
@@ -54,7 +75,7 @@ export class Scene {
   // The title comes first. The art follows once it is painted.
   load() {
     const get = (name) => {
-      if (this.art[name] && !this.sheets[name]) this.sheets[name] = picture(this.art[name])
+      if (this.art[name] && !this.sheets[name]) this.sheets[name] = picture(this.art[name], this.refresh)
     }
     const look = this.flower ? 'flower' : 'plaid'
     this.wanted = true
@@ -65,7 +86,10 @@ export class Scene {
     if (this.lettered || !window.FontFace) return
     this.lettered = true
     // Roofs with signs were drawn without these letters. Draw them again.
-    const redo = () => (this.roofs = new WeakMap())
+    const redo = () => {
+      this.roofs = new WeakMap()
+      this.refresh()
+    }
     document.fonts.load('20px Letters').then(redo, redo)
     if (this.art.letters)
       new FontFace('Hangul', 'url(' + this.art.letters + ')').load().then((face) => {
@@ -77,6 +101,7 @@ export class Scene {
   async wakeUp() {
     this.runner = null
     this.waiting = true
+    let spriteCost
     try {
       // The link page may have asked for the same script already.
       if (this.art.live)
@@ -87,13 +112,34 @@ export class Scene {
           script.src = this.art.live
           document.head.append(script)
         }))
-      this.runner = (await window.cheeseRuns?.({ software: 'software' in document.documentElement.dataset })) ?? null
+      this.runner = (await window.cheeseRuns?.({
+        software: 'software' in document.documentElement.dataset,
+        onLost: this.refresh,
+        onSpriteGPU: (ms = 0) => { spriteCost = ms },
+      })) ?? null
     } catch {}
     this.waiting = false
     if (!this.runner) this.load()
+    else this.refresh()
+    if (this.runner?.gl || spriteCost !== undefined) await this.prepareStreet(spriteCost)
   }
-  get ready() {
-    return !!((this.runner || this.sheet(this.flower ? 'flower' : 'plaid')) && this.sheet('props'))
+  async prepareStreet(probeMs = 0) {
+    // Some software renderers identify themselves as hardware. If the
+    // model probe hit its 200ms bailout, don't open a second slow context.
+    if (probeMs > 200) return
+    const runner = this.runner
+    let world
+    try {
+      world = await street(runner?.gl, this.canvas, this.refresh)
+    } catch {
+      return // Unsupported context, including blocked GL in embedded browsers.
+    }
+    if (!world) return
+    if (this.runner !== runner || world.gl.isContextLost()) return world.dispose()
+    // The active renderer changes at the start of a frame, never midway
+    // through loading the sprite sheet or before the first usable image.
+    this.pending = world
+    this.refresh()
   }
   sheet(name) {
     return this.sheets[name]?.image
@@ -119,18 +165,36 @@ export class Scene {
     this.ground = Math.round(h - Math.min(110, h * 0.215))
     // On narrow screens Cheese also runs closer to the left edge.
     this.anchor = Math.round(clamp(w * 0.208 - Math.max(0, 420 - w) * 0.16, 33, 164))
+    this.nest = { x: w - (w < 330 ? 40 : w * 0.19), y: this.ground - 122 }
+    this.resetLayers()
+  }
+  resetLayers() {
     this.roofs = new WeakMap()
+    this.world?.reset()
     this.skies = {}
     this.strips = {}
-    this.blended = null
-    this.panel = null
+    this.blended = this.dome = null
+  }
+  release() {
+    const surface = this.world?.gl.canvas ?? this.runner?.canvas
+    if (!surface) return false
+    this.resetLayers()
+    this.runner?.release()
+    surface.width = surface.height = 1
+    return true
   }
   // Called with the time between two frames of a run. True asks for a resize.
   measure(gap) {
-    if (gap > 0.2 || (this.level === budgets.length - 1 && !this.runner)) return false
+    if (gap > 0.2 || (this.level === budgets.length - 1 && !this.runner && !this.world)) return false
     this.pace += ((gap > 0.024 ? 1 : 0) - this.pace) * 0.02
     if (this.pace < 0.6) return false
     this.pace = 0
+    // If the new compositor cannot keep up, try the original renderer
+    // at the same resolution, with the same live Cheese, first.
+    if (this.world) {
+      this.dropStreet()
+      return false
+    }
     // The live Cheese goes first, then resolution.
     if (this.runner) {
       this.runner.quit()
@@ -141,18 +205,50 @@ export class Scene {
     this.level++
     return true
   }
+  dropStreet() {
+    this.world?.dispose()
+    this.world = null
+    this.resetLayers()
+  }
   view(name) {
-    return (this.skies[name] ??= sky(name, this.w, this.h, this.ground, this.k))
+    const image = (this.skies[name] ??= sky(name, this.w, this.h, this.ground, this.k))
+    if (this.world && !image.texture) return (this.skies[name] = this.world.keep(image))
+    return image
+  }
+  // Dusk and night already have full-resolution canvases. Only intermediate
+  // shades need a scratch surface, shared across all 24 steps of the fade.
+  skyAt(step) {
+    if (step === 0) return this.view('dusk')
+    if (step === 1) return this.view('night')
+    if (this.blended !== step) {
+      const dusk = this.view('dusk')
+      const d = (this.dome ??= sheet(dusk.width, dusk.height))
+      d.globalAlpha = 1
+      d.drawImage(dusk, 0, 0)
+      d.globalAlpha = step
+      d.drawImage(this.view('night'), 0, 0)
+      this.blended = step
+    }
+    return this.dome.canvas
   }
   strip(kind, fever) {
-    return (this.strips[kind + fever] ??= skyline(kind, fever, this.h - this.ground + 12, this.k))
+    const layer = (this.strips[kind + fever] ??= skyline(kind, fever, this.h - this.ground + 12, this.k))
+    if (this.world && !layer.image.texture) layer.image = this.world.keep(layer.image)
+    return layer
   }
   // Drawing the bright world takes a moment, so prepare it before a run needs it.
   prepare() {
     if (!this.w) return
-    for (const name of ['night', 'fever']) this.view(name)
-    for (const kind of ['far', 'near']) this.strip(kind, true)
-    this.backdrop()
+    try {
+      for (const name of ['night', 'fever']) this.view(name)
+      for (const kind of ['far', 'near']) this.strip(kind, true)
+      this.backdrop()
+    } catch (error) {
+      // This work can also run from the idle timer, outside paint().
+      if (!(error instanceof StreetError)) throw error
+      this.dropStreet()
+      this.refresh()
+    }
   }
   busy(t) {
     return t >= this.cutAt && t < this.cutAt + this.cut
@@ -171,7 +267,7 @@ export class Scene {
       if (kind === 'fish' || kind === 'treat') this.snackAt = t
       if (boss) this.shots.push({ t, x: x - run.x, y, life: 0.3 })
     } else if (kind === 'perfect') {
-      this.pops.push({ t, y: run.y - 88 })
+      this.pops.push({ t, y: run.y - 88, life: 0.5 })
       if (boss) this.shots.push({ t, x: 8, y: run.y - 16, life: 0.3 })
     } else if (kind === 'special') {
       this.cut = boss || !this.cut ? CUT : SHORT
@@ -186,6 +282,16 @@ export class Scene {
   }
   sprite(name, x, y, scale, turn = 0, squash = 1, live = null) {
     const c = this.c
+    if (this.world && live) {
+      const u = this.k * scale / squash
+      const v = this.k * scale * squash
+      const cos = Math.cos(turn)
+      const sin = Math.sin(turn)
+      // FBO textures have their origin at the bottom left.
+      this.world.quad(live, x * this.k - MIDDLE * u * cos + FOOT * v * sin, y * this.k - MIDDLE * u * sin - FOOT * v * cos,
+        440 * u, 340 * v, cos, sin, c.globalAlpha, 0, 1, 1, -1)
+      return
+    }
     const look = this.flower ? 'flower' : 'plaid'
     const image = this.sheet(look) ?? this.sheet(this.flower ? 'plaid' : 'flower')
     c.save()
@@ -205,13 +311,27 @@ export class Scene {
       this.runner = null
       this.load()
     }
-    return this.runner ? this.runner.paint(kind, phase - Math.floor(phase), t, 440 * CAT * this.k, this.flower) : null
+    return this.runner ? this.runner.paint(kind, phase - Math.floor(phase), t, 440 * CAT * this.k, this.flower, this.world) : null
   }
-  prop(name, x, y, scale, cx, cy, turn = 0) {
+  ink(x, y, w, h) {
+    return this.world ? this.world.ink(x, y, w, h) : this.c
+  }
+  // Unless a specific 2D layer is requested, put the prop on the street.
+  prop(name, x, y, scale, cx, cy, turn = 0, layer = null) {
     const image = this.sheet('props')
     if (!image) return false
-    const c = this.c
     const [sx, sy, w, h, ox, oy] = frames[name]
+    let c = layer ?? this.c
+    if (!layer && this.world) {
+      if (scale * this.k >= 0.5) {
+        this.world.prop(image, frames[name], x, y, scale, cx, cy, turn)
+        return true
+      }
+      // More than 2:1 minification needs the browser's wider filter. Stamp
+      // the original artwork into the shared ink sheet at its final size.
+      const r = scale * Math.hypot(Math.max(cx - ox, ox + w - cx), Math.max(cy - oy, oy + h - cy))
+      c = this.ink(x - r, y - r, 2 * r, 2 * r)
+    }
     c.save()
     c.translate(x, y)
     c.rotate(turn)
@@ -225,8 +345,10 @@ export class Scene {
     // The edge-on frame reads as a splinter at this size, so it is skipped.
     const frame = [1, 2, 3, 4, 3, 2][Math.floor((((t * 8) % 6) + 6) % 6)]
     if (double) {
-      star(c, x + 6, y - 5, r * 0.8)
-      sticker(c, '#46e6ff', 0.9, 0.9)
+      const behind = this.ink(x - 5, y - 16, 22, 22)
+      star(behind, x + 6, y - 5, r * 0.8)
+      sticker(behind, '#46e6ff', 0.9, 0.9)
+      if (this.world) c.lineJoin = 'round'
     }
     if (this.prop('coin' + frame, x, y, r / 41, 58, 58)) return
     star(c, x, y, r)
@@ -234,16 +356,20 @@ export class Scene {
   }
   // Seed is the place on the road. The place on the screen moves too fast.
   snack(kind, x, y, t, seed) {
-    const c = this.c
+    const dy = y - 2 + Math.sin(t * 4 + seed) * 1.6
+    const turn = Math.sin(t * 3) * 0.12 - 0.15
+    const c = this.world?.ink(x - 16, dy - 16, 32, 32) ?? this.c
     c.save()
-    c.translate(x, y - 2 + Math.sin(t * 4 + seed) * 1.6)
-    c.rotate(Math.sin(t * 3) * 0.12 - 0.15)
+    c.translate(x, dy)
+    c.rotate(turn)
     c.fillStyle = kind === 'fish' ? '#ffe95c66' : '#ff9ac066'
     star(c, 0, 0, 15, 0.72, 10, t)
     c.fill()
     // The fish wags, and the stick turns to show both of its edges.
     const step = [0, 1, 2, 3, 2, 1][Math.floor((((t * 9 + seed) % 6) + 6) % 6)]
-    const shown = kind === 'fish' ? this.prop('fish' + [0, 1, 2, 1][Math.floor((((t * 11 + seed) % 4) + 4) % 4)], 0, 0, 0.25, 75, 65) : this.prop('churu' + step, 0, 0, 0.25, 65, 75)
+    const fish = kind === 'fish'
+    const name = fish ? 'fish' + [0, 1, 2, 1][Math.floor((((t * 11 + seed) % 4) + 4) % 4)] : 'churu' + step
+    const shown = this.prop(name, this.world ? x : 0, this.world ? dy : 0, 0.25, fish ? 75 : 65, fish ? 65 : 75, this.world ? turn : 0)
     if (shown) return c.restore()
     c.beginPath()
     if (kind === 'fish') {
@@ -306,16 +432,14 @@ export class Scene {
     }
     c.restore()
   }
-  heart(x, y, r) {
-    const c = this.c
+  heart(x, y, r, c = this.c) {
     c.beginPath()
     c.moveTo(x, y + r)
     c.bezierCurveTo(x - r * 2, y - r * 0.3, x - r, y - r * 1.5, x, y - r * 0.4)
     c.bezierCurveTo(x + r, y - r * 1.5, x + r * 2, y - r * 0.3, x, y + r)
   }
-  blast(x, y, r, k, color, turn = 0, points = 11) {
+  blast(x, y, r, k, color, turn = 0, points = 11, c = this.c) {
     if (k < 0 || k > 1) return
-    const c = this.c
     const size = r * (0.45 + 0.75 * easeOut(k * 1.6))
     c.save()
     c.translate(x, y)
@@ -327,6 +451,8 @@ export class Scene {
       c.fillStyle = '#fff'
       c.fill()
     } else {
+      // A burst on a fresh ink page inherits the stage's stroke joins.
+      if (c !== this.c) c.lineJoin = this.c.lineJoin
       c.strokeStyle = color
       c.lineWidth = r * 0.24 * (1 - k)
       c.stroke()
@@ -372,10 +498,13 @@ export class Scene {
     const age = t - this.cutAt
     const life = this.cut
     if (age < 0 || age > life) return
-    const { c, w } = this
+    const { w, world } = this
     const enter = easeOut(age / 0.16)
     const leave = clamp((age - life + 0.16) / 0.16)
     const bottom = this.ground - 116
+    const size = Math.min(bottom * 0.27, w * 0.105)
+    const flash = age < 0.12
+    const c = world ? world.panel(bottom + size * 2 + 20, flash) : this.c
     const edge = (y) => {
       c.beginPath()
       c.moveTo(0, -4)
@@ -417,15 +546,14 @@ export class Scene {
     if (age > beat + 0.13) {
       const k = pop((age - beat - 0.13) / 0.22)
       const s = (bottom / 535) * 0.95 * k
-      this.prop('bigpaw', w * 0.2, bottom * 0.72, s, 280, 268, -0.18)
+      this.prop('bigpaw', w * 0.2, bottom * 0.72, s, 280, 268, -0.18, c)
     }
     c.restore()
     c.save()
     c.translate(0, -leave * (bottom + 24))
-    const size = Math.min(bottom * 0.27, w * 0.105)
     text(c, this.words('별똥별 냥펀치!!', 'METEOR PAW!!'), mix(-w * 0.5, w * 0.47, pop(age / 0.34)), bottom - size * 0.36, size, { turn: -0.06, shade: '#ff7a3c', halo: null })
     c.restore()
-    if (age < 0.12) {
+    if (flash) {
       c.fillStyle = '#fff'
       c.globalAlpha = 1 - age / 0.12
       c.fillRect(0, 0, w, this.h)
@@ -433,16 +561,14 @@ export class Scene {
     }
   }
   thief(run, t, calm) {
-    const { c, w, ground } = this
+    const { c, w } = this
     const beaten = t - this.beatenAt
     const escaped = t - this.escapeAt
     const waiting = !run.boss && beaten < 0 && beaten > -3
     const leaving = (beaten >= 0 && beaten < 1.2) || (escaped >= 0 && escaped < 1.2)
     const size = w < 330 ? 0.155 : 0.2
-    const home = { x: w - (w < 330 ? 40 : w * 0.19), y: ground - 122 }
-    this.nest = home
     if (!run.boss && !waiting && !leaving) return
-    let { x, y } = home
+    let { x, y } = this.nest
     if (!calm) y += Math.sin(t * 3.2) * 5
     x += (1 - easeOut((t - this.bossAt) / 1.1)) * 130 * (calm ? 0 : 1)
     const hurt = clamp(1 - (t - this.hitAt) / 0.16)
@@ -498,14 +624,14 @@ export class Scene {
           c.fill()
         }
         c.restore()
-        this.prop('paw', x, y, 0.21, 175, 120, 0.7)
+        this.prop('paw', x, y, 0.21, 175, 120, 0.7, c)
       } else {
         const q = k * k
         star(c, mix(this.anchor + s.x, to.x, q), mix(this.ground + s.y, to.y, q) - Math.sin(k * 3.14) * 22, 5.4, 0.5, 5, t * 14)
         sticker(c, '#ffe95c', 0.8, 0.8)
       }
     }
-    this.shots = this.shots.filter((s) => t < s.t + s.life + 0.3)
+    if (this.shots.length) expire(this.shots, t, 0.3)
   }
   overlay(run, t) {
     const { c, w, top } = this
@@ -586,10 +712,11 @@ export class Scene {
     const ready = run.status === 'ready'
     const y = ground + run.y
     if (run.ground || ready || bonk) {
-      c.fillStyle = '#12083088'
-      c.beginPath()
-      c.ellipse(anchor + 1, y + 1, ready || bonk ? 15 : 22, 1.8, 0, 0, 7)
-      c.fill()
+      const shadow = this.ink(anchor - 22, y - 2, 46, 6)
+      shadow.fillStyle = '#12083088'
+      shadow.beginPath()
+      shadow.ellipse(anchor + 1, y + 1, ready || bonk ? 15 : 22, 1.8, 0, 0, 7)
+      shadow.fill()
     }
     if (ready || bonk) {
       const petted = t - this.petAt
@@ -624,20 +751,66 @@ export class Scene {
         this.sprite(name, anchor - i * 9, y, CAT, turn, 1, pose)
       }
     c.globalAlpha = 1
-    if (run.magnet > 0 && !calm)
+    if (run.magnet > 0 && !calm) {
+      const hearts = pose ? this.ink(anchor - 60, y - 42, 46, 36) : c
       for (let i = 0; i < 4; i++) {
         const k = (t * 2 + i * 0.25) % 1
-        c.globalAlpha = 1 - k
-        this.heart(anchor - 20 - k * 34, y - 16 - k * 16 + Math.sin(t * 8 + i * 2) * 4, 3)
-        c.fillStyle = '#ff5c8a'
-        c.fill()
+        hearts.globalAlpha = 1 - k
+        this.heart(anchor - 20 - k * 34, y - 16 - k * 16 + Math.sin(t * 8 + i * 2) * 4, 3, hearts)
+        hearts.fillStyle = '#ff5c8a'
+        hearts.fill()
       }
+    }
     c.globalAlpha = 1
     this.sprite(name, anchor, y, CAT, turn, run.landed > 0 ? 0.93 : 1, pose)
   }
   paint(run, t, calm = false) {
     if (!this.w) return
-    const { c, w, h, k, ground, anchor } = this
+    if (this.pending && this.sheet('props') && (this.runner || this.sheet(this.flower ? 'flower' : 'plaid'))) {
+      this.world = this.pending
+      this.pending = null
+      this.pace = 0
+      this.dome = this.blended = null
+    }
+    if (this.world?.gl.isContextLost()) this.dropStreet()
+    if (!this.world) return this.draw(run, t, calm)
+    try {
+      this.world.begin(this.k)
+      this.draw(run, t, calm)
+      this.world.finish()
+    } catch (error) {
+      if (!(error instanceof StreetError)) throw error
+      // A device can refuse our texture dimensions or framebuffer even
+      // after successfully drawing a much smaller live cat.
+      this.dropStreet()
+      this.draw(run, t, calm)
+    }
+  }
+  skyline(x, hot, alpha) {
+    if (alpha <= 0) return
+    const { c, k, ground, w, world } = this
+    if (!world) c.globalAlpha = alpha
+    for (const [kind, rate] of layers) {
+      const s = this.strip(kind, hot)
+      const shift = (x * rate) % s.w
+      const y = Math.round((ground - s.top - (kind === 'far' ? 10 : 0)) * k)
+      for (let left = -shift; left < w; left += s.w) {
+        const px = Math.round(left * k)
+        if (world) world.quad(s.image, px, y, s.image.width, s.image.height, 1, 0, alpha)
+        else c.drawImage(s.image, px / k, y / k, s.image.width / k, s.image.height / k)
+      }
+    }
+    c.globalAlpha = 1
+  }
+  put(image, left, top, tk) {
+    const k = this.k
+    const x = Math.round((left - 4) * k)
+    const y = Math.round((top - TILE_TOP) * k)
+    if (this.world) this.world.quad(this.world.use(image), x, y, (image.width * k) / tk, (image.height * k) / tk)
+    else this.c.drawImage(image, x / k, y / k, image.width / tk, image.height / tk)
+  }
+  draw(run, t, calm) {
+    const { c, w, h, k, ground, anchor, world } = this
     const dt = clamp(t - this.last, 0, 0.1)
     this.last = t
     const fever = run.bonus > 0 && run.status === 'running'
@@ -646,54 +819,45 @@ export class Scene {
     const cycle = run.x % 10800
     const phase = clamp(Math.min(cycle - 540, 10080 - cycle) / 2720)
     const night = phase * phase * (3 - 2 * phase)
-    c.setTransform(k, 0, 0, k, 0, 0)
+    c.resetTransform()
     c.globalAlpha = 1
-    const backdrop = (name, alpha) => {
-      if (alpha <= 0) return
-      c.globalAlpha = alpha
-      c.drawImage(this.view(name), 0, 0, w, h)
-      c.globalAlpha = 1
-    }
-    if (this.heat < 1) {
-      // Dusk turns into night in small steps, so most frames copy one picture.
-      const step = Math.round(night * 24) / 24
-      if (this.blended !== step) {
-        this.blended = step
-        this.dome ??= sheet(1, 1)
-        const d = this.dome
-        const dusk = this.view('dusk')
-        d.canvas.width = dusk.width
-        d.canvas.height = dusk.height
-        if (step < 1) d.drawImage(dusk, 0, 0)
-        d.globalAlpha = step
-        if (step) d.drawImage(this.view('night'), 0, 0)
+    const step = Math.round(night * 24) / 24
+    if (world) {
+      const { width, height } = this.canvas
+      c.clearRect(0, 0, width, height)
+      // Preserve the same discrete 24-step fade without copying a new
+      // screen-sized bitmap for each intermediate colour.
+      if (this.heat < 1) {
+        if (step < 1) world.quad(this.view('dusk'), 0, 0, width, height)
+        if (step > 0) world.quad(this.view('night'), 0, 0, width, height, 1, 0, step)
       }
-      c.drawImage(this.dome.canvas, 0, 0, w, h)
+      if (this.heat > 0) world.quad(this.view('fever'), 0, 0, width, height, 1, 0, this.heat)
+    } else {
+      // Sky buffers already match the backing store. Copy them pixel for pixel.
+      if (this.heat < 1) c.drawImage(this.skyAt(step), 0, 0)
+      if (this.heat > 0) {
+        c.globalAlpha = this.heat
+        c.drawImage(this.view('fever'), 0, 0)
+        c.globalAlpha = 1
+      }
     }
-    backdrop('fever', this.heat)
+    c.setTransform(k, 0, 0, k, 0, 0)
     if (this.heat > 0.4 && !calm)
-      for (let i = 0; i < 14; i++) {
-        const dice = random(i * 97 + 3)
-        dice()
-        const length = dice(40, 150)
-        c.fillStyle = ['#fff', '#ffe95c', '#7df0ff'][i % 3]
-        c.fillRect(w + 70 - ((t * dice(520, 1100) + dice(0, 900)) % (w + 230)), dice(8, ground - 40), length, dice(0.6, 2.2))
+      for (let i = 0; i < speeds.length; i++) {
+        const line = speeds[i]
+        const x = w + 70 - ((t * line.rate + line.start) % (w + 230))
+        const y = 8 + line.at * (ground - 48)
+        if (world) {
+          const [r, g, b] = colours[i % 3]
+          world.quad(null, x * k, y * k, line.length * k, line.height * k, 1, 0, 1, r, g, b)
+        } else {
+          c.fillStyle = streaks[i % 3]
+          c.fillRect(x, y, line.length, line.height)
+        }
       }
-    const strips = (hot, alpha) => {
-      if (alpha <= 0) return
-      c.globalAlpha = alpha
-      for (const [kind, rate] of [['far', 0.16], ['near', 0.42]]) {
-        const s = this.strip(kind, hot)
-        const shift = (run.x * rate) % s.w
-        const y = Math.round((ground - s.top - (kind === 'far' ? 10 : 0)) * k) / k
-        for (let x = -shift; x < w; x += s.w) c.drawImage(s.image, Math.round(x * k) / k, y, s.image.width / k, s.image.height / k)
-      }
-      c.globalAlpha = 1
-    }
-    strips(false, this.heat < 1 ? 1 : 0)
-    strips(true, this.heat)
+    this.skyline(run.x, false, this.heat < 1 ? 1 : 0)
+    this.skyline(run.x, true, this.heat)
     // Things that stand on a roof share its pixel grid, or they would tremble.
-    const snap = (v) => Math.round(v * k) / k
     const running = run.status === 'running'
     const depth = h - ground + 54
     const tk = Math.min(k, 6)
@@ -711,12 +875,19 @@ export class Scene {
           if (r.upper) art.upper = tile('upper', 0, r.upper.end - r.upper.start, 80, tk)
           this.roofs.set(r, art)
         }
-        const put = (image, x, v) => c.drawImage(image, Math.round((x - 4) * k) / k, Math.round((v - TILE_TOP) * k) / k, image.width / tk, image.height / tk)
-        if (art.mast) put(art.mast, left, ground + r.baseY + 14)
-        if (art.upper) put(art.upper, r.upper.start - scroll, ground + r.upper.y)
-        put(art.top, left, y)
-        if (r.pad || r.wide) mark(c, snap(r.end - scroll), y, calm ? 0.2 : t, r.pad)
-        if (r.barrier) barrier(c, snap(r.barrier - scroll), y, calm ? 0 : t)
+        if (art.mast) this.put(art.mast, left, ground + r.baseY + 14, tk)
+        if (art.upper) this.put(art.upper, r.upper.start - scroll, ground + r.upper.y, tk)
+        this.put(art.top, left, y, tk)
+        if (r.pad || r.wide) {
+          const end = Math.round((r.end - scroll) * k) / k
+          mark(this.ink(end - 32, y - 30, 33, 33), end, y, calm ? 0.2 : t, r.pad)
+          if (world) c.lineJoin = c.lineCap = 'round'
+        }
+        if (r.barrier) {
+          const x = Math.round((r.barrier - scroll) * k) / k
+          barrier(this.ink(x - 14, y - 33, 28, 35), x, y, calm ? 0 : t)
+          if (world) c.lineJoin = 'round'
+        }
       }
     }
     if (running) this.thief(run, t, calm)
@@ -733,11 +904,18 @@ export class Scene {
         else this.snack(item.kind, x, y, calm ? 0 : t, item.x)
       }
     // Bursts stay behind Cheese, whose face they would hide.
-    if (!calm) for (const p of this.pows) if (p.kind === 'pow') this.blast(p.x - scroll + 14, ground + p.y, p.r, (t - p.t) / p.life, p.color, p.turn)
+    if (!calm) for (const p of this.pows) {
+      if (p.kind !== 'pow' || t < p.t || t > p.t + p.life) continue
+      const x = p.x - scroll + 14
+      const y = ground + p.y
+      const d = 3.1 * p.r
+      this.blast(x, y, p.r, (t - p.t) / p.life, p.color, p.turn, 11, this.ink(x - d, y - d, d * 2, d * 2))
+    }
     this.actor(run, t, calm)
     if (!calm) {
       for (const p of this.pows) {
         const age = (t - p.t) / p.life
+        if (age >= 1) continue
         const x = p.x - scroll
         const y = ground + p.y
         if (p.kind === 'ring') {
@@ -757,10 +935,10 @@ export class Scene {
           c.globalAlpha = 1
         }
       }
-      this.pows = this.pows.filter((p) => t - p.t < p.life)
+      if (this.pows.length) expire(this.pows, t)
       if (running) this.projectiles(run, t)
       for (const p of this.pops) {
-        const age = (t - p.t) / 0.5
+        const age = (t - p.t) / p.life
         if (age >= 1) continue
         // Float above the jump arc. A double jump can rise past that arc.
         const y = ground + Math.min(p.y - 28 * easeOut(age), run.y - 58)
@@ -773,7 +951,7 @@ export class Scene {
           shade: '#ff7a3c',
         })
       }
-      this.pops = this.pops.filter((p) => t - p.t < 0.5)
+      if (this.pops.length) expire(this.pops, t)
     }
     if (running) this.overlay(run, t)
   }

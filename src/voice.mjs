@@ -1,4 +1,5 @@
 import { muted } from './mute.mjs'
+import { audioContextType, createOutput } from './output.mjs'
 import clips from './meows.json' with { type: 'json' }
 
 // Four calls from one cat share a buffer. tools/cat.py writes the clip times.
@@ -10,7 +11,22 @@ const ROUND = [0.15, 0.15 + 6.0242]
 const BITES = { tuna: [0.08, 1.65], mackerel: [1.88, 0.85], churu: [2.88, 2.15] }
 export const mealDuration = (kind) => BITES[kind][1] * 1000
 
-export const load = (url) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(url))))
+// The same cat recording is used by two independently loaded bundles.
+// Share the in-flight bytes, never an AudioNode from a different context.
+export function load(url) {
+  // The home URL is relative, the game URL is rooted at the site.
+  const base = window.document?.baseURI
+  if (base && !url.startsWith('data:')) url = new URL(url, base).href
+  const cache = (window.cheeseAudioFiles ??= new Map())
+  if (cache.has(url)) return cache.get(url)
+  const bytes = fetch(url).then((r) => {
+    if (!r.ok) throw new Error(url)
+    return r.arrayBuffer()
+  })
+  cache.set(url, bytes)
+  bytes.catch(() => cache.delete(url))
+  return bytes
+}
 export const decode = (ctx, data) =>
   new Promise((done, fail) => {
     // Decoding empties the data, and an old Safari has no promise to return.
@@ -19,13 +35,13 @@ export const decode = (ctx, data) =>
 
 // Says it a little higher or lower each time, as a cat would. Returns the
 // gain, to cut it short.
-export function meow(ctx, buffer, at, { clip = 'hello', pitch = 1, loud = 1 } = {}) {
+export function meow(ctx, buffer, at, { clip = 'hello', pitch = 1, loud = 1 } = {}, destination = ctx.destination) {
   const source = ctx.createBufferSource()
   const gain = ctx.createGain()
   source.buffer = buffer
   source.playbackRate.value = pitch * (0.96 + Math.random() * 0.08)
   gain.gain.value = loud
-  source.connect(gain).connect(ctx.destination)
+  source.connect(gain).connect(destination)
   source.start(at, ...clips[clip])
   source.onended = () => gain.disconnect()
   return gain.gain
@@ -33,16 +49,18 @@ export function meow(ctx, buffer, at, { clip = 'hello', pitch = 1, loud = 1 } = 
 
 // Plays into a page that somebody has touched. Before that, browsers keep quiet
 // and so does Cheese.
-export function createVoice(files, Audio = window.AudioContext || window.webkitAudioContext) {
+export function createVoice(files, Audio = audioContextType()) {
   const wait = {}
   const sound = {}
-  let ctx, mouth, purring, rest
+  let ctx, output, mouth, purring, rest
   // Chewing and calling replace one another. A purr may accompany a call.
   let mouthRequest = 0
   let purrRequest = 0
-  for (const name of ['meow', 'purr', 'eats']) {
-    wait[name] = load(files[name])
-    wait[name].catch(() => {})
+  if (Audio) {
+    for (const name of ['meow', 'purr', 'eats']) {
+      wait[name] = load(files[name])
+      wait[name].catch(() => {})
+    }
   }
   // The sound card sleeps again soon after the last sound.
   const until = (seconds) => {
@@ -51,7 +69,7 @@ export function createVoice(files, Audio = window.AudioContext || window.webkitA
   }
   const heard = () => {
     if (!ctx || document.hidden || muted()) return false
-    if (ctx.state !== 'running') ctx.resume().catch(() => {})
+    if (ctx.state !== 'running') output.start().catch(() => {})
     return true
   }
   // A new meal, a mute or leaving the page also cancels sounds still decoding.
@@ -79,6 +97,7 @@ export function createVoice(files, Audio = window.AudioContext || window.webkitA
       if (!ctx) {
         try {
           ctx = new Audio()
+          output = createOutput(ctx)
         } catch {
           return
         }
@@ -88,13 +107,13 @@ export function createVoice(files, Audio = window.AudioContext || window.webkitA
             .then((buffer) => (sound[name] = buffer))
             .catch(() => null)
       }
-      heard()
+      output.start().catch(() => {})
       until(3)
     },
     hush() {
       interrupt()
       clearTimeout(rest)
-      ctx?.suspend().catch(() => {})
+      output?.stop()
     },
     async say(how) {
       if (!heard()) return
@@ -105,7 +124,7 @@ export function createVoice(files, Audio = window.AudioContext || window.webkitA
       if (!buffer || id !== mouthRequest || performance.now() - asked > 600 || !heard()) return
       // One mouth, one call.
       mouth?.setTargetAtTime(0, ctx.currentTime, 0.02)
-      mouth = meow(ctx, buffer, ctx.currentTime + 0.01, { loud: 0.5, ...how })
+      mouth = meow(ctx, buffer, ctx.currentTime + 0.01, { loud: 0.5, ...how }, output.node)
       until(purring ? 3 : 1)
     },
     async eat(kind) {
@@ -119,7 +138,7 @@ export function createVoice(files, Audio = window.AudioContext || window.webkitA
       const gain = ctx.createGain()
       source.buffer = buffer
       gain.gain.value = 0.45
-      source.connect(gain).connect(ctx.destination)
+      source.connect(gain).connect(output.node)
       source.start(0, ...BITES[kind])
       source.onended = () => gain.disconnect()
       mouth = gain.gain
@@ -140,7 +159,7 @@ export function createVoice(files, Audio = window.AudioContext || window.webkitA
         source.loopStart = ROUND[0]
         source.loopEnd = ROUND[1]
         gain.gain.value = 0
-        source.connect(gain).connect(ctx.destination)
+        source.connect(gain).connect(output.node)
         source.onended = () => gain.disconnect()
         source.start(now, ROUND[0])
         purring = { source, gain }

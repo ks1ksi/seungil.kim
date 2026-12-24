@@ -40,7 +40,7 @@ window.cheeseLive = async (canvas, width, read, fail, { software } = {}) => {
   let phase = 0
   let rate = 1.4
   let air = 0
-  let shown = ''
+  const shown = {}
   let last = 0
   let request = 0
   let slow = 0
@@ -62,6 +62,7 @@ window.cheeseLive = async (canvas, width, read, fail, { software } = {}) => {
   paint(0, 0, 0, 0, 0)
 
   function stop() {
+    canvas.removeEventListener('webglcontextlost', stop)
     cancelAnimationFrame(request)
     request = 0
     gpu.quit()
@@ -78,6 +79,7 @@ window.cheeseLive = async (canvas, width, read, fail, { software } = {}) => {
     for (const key in rest) {
       if (calm) {
         now[key] = goal[key]
+        pull[key] = 0
         continue
       }
       const w = speed[key]
@@ -91,14 +93,14 @@ window.cheeseLive = async (canvas, width, read, fail, { software } = {}) => {
   }
   function tick(t) {
     request = 0
-    if (gpu.lost()) return fail()
+    if (gpu.lost()) return stop()
     const state = read(t)
     if (!state) return (last = 0)
     const { act, aim, tail, calm, asleep } = state
     if (!calm) request = requestAnimationFrame(tick)
     const gap = last ? (t - last) / 1000 : 1 / 60
     // Two frames out of three are plenty for a sleeping cat.
-    if (asleep && (odd = !odd) && gap < 0.03) return
+    if (asleep && !calm && (odd = !odd) && gap < 0.03) return
     last = t
     const dt = Math.min(gap, 0.05)
     const pose = acts[act] || {}
@@ -110,14 +112,20 @@ window.cheeseLive = async (canvas, width, read, fail, { software } = {}) => {
     const lag = calm ? 0 : Math.sin(phase - 0.55) * Math.min(1, phase)
     const breath = calm || !breathing ? 0 : Math.sin(air) * (asleep ? 1.6 : 1)
     const resized = gpu.resize(width())
-    const body = [pose.eyes || 0, breath, ...Object.values(now)].join()
-    if (body !== shown || resized || again) {
+    if (gpu.lost()) return stop()
+    const eyes = pose.eyes || 0
+    let moved = eyes !== shown.eyes || breath !== shown.breath || calm !== shown.calm
+    for (const key in now) if (now[key] !== shown[key]) moved = true
+    if (moved || resized || again) {
       // WebKit may keep back a drawing that no other follows.
       again = calm && !again
       if (again) request = requestAnimationFrame(tick)
-      shown = body
-      paint(pose.eyes || 0, sway, lag, breath, air)
-    } else if (!calm) paint(pose.eyes || 0, sway, lag, breath, air, TAIL)
+      Object.assign(shown, now)
+      shown.eyes = eyes
+      shown.breath = breath
+      shown.calm = calm
+      paint(eyes, sway, lag, breath, air)
+    } else if (!calm) paint(eyes, sway, lag, breath, air, TAIL)
     // A GPU that falls behind first stops breathing, then hands over.
     if (gap < 0.2 && !asleep) slow += ((gap > 0.024 ? 1 : 0) - slow) * 0.02
     if (slow > 0.6 && !software) {
@@ -126,7 +134,8 @@ window.cheeseLive = async (canvas, width, read, fail, { software } = {}) => {
       else stop()
     }
   }
-  canvas.addEventListener('webglcontextlost', () => request && (cancelAnimationFrame(request), fail()), { once: true })
+  // A static cat has no queued frame to detect a lost context.
+  canvas.addEventListener('webglcontextlost', stop)
   return {
     price,
     wake() {

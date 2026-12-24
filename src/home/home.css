@@ -74,11 +74,14 @@ body {
   width: max-content;
 }
 /* The arrows of the links and this share their right edge. */
-.sound {
+.home .cheese-audio {
   position: absolute;
   top: calc(clamp(20px, 3vw, 44px) + env(safe-area-inset-top, 0px) + 0.65 * clamp(16px, 1.35vw, 22px) - 24px);
   right: calc(var(--edge) - 11px);
   z-index: 2;
+}
+.sound:not([hidden]) {
+  display: block;
   width: 48px;
   height: 48px;
   padding: 0;

@@ -77,6 +77,25 @@ async function course(engine, phone, jumps) {
     assert.equal(await el('.rk-speed').innerText(), speed)
     assert.equal(await el('.rk-lights [data-lit]').count(), 0)
     await touch('.rk-action')
+    // Check the burst itself. The DOM light can turn on even if the actual
+    // star flew to (0, 0) because its target was measured while hidden.
+    await advance(0.66)
+    const impact = await el('.rk-flights').evaluate((canvas) => {
+      const box = canvas.getBoundingClientRect()
+      const slot = document.querySelector('.rk-lights canvas').getBoundingClientRect()
+      const { width, height } = canvas
+      const { data } = canvas.getContext('2d').getImageData(0, 0, width, height)
+      let x = 0, y = 0, n = 0
+      for (let i = 0; i < width * height; i++) {
+        if (!data[4 * i + 3]) continue
+        x += i % width
+        y += Math.floor(i / width)
+        n++
+      }
+      return Math.hypot(box.left + (x / n) * box.width / width - slot.left - slot.width / 2,
+        box.top + (y / n) * box.height / height - slot.top - slot.height / 2)
+    })
+    assert.ok(impact < 10, 'first burst lands on the moving gauge slot, distance ' + impact)
     await advance(0.97)
     assert.equal(await el('.rk-lights [data-lit]').count(), 1)
     assert.equal(await el('.rk-prize, .rk-hint, .rk-outfit').count(), 0)
@@ -85,12 +104,19 @@ async function course(engine, phone, jumps) {
     const milestones = [
       [5.5, 11, 6, false],
       [7.38, 14, 8, false],
+      [9.4, 25, 9, true],
       [12.68, 43, 1, true],
       [13.6, 45, 1, false],
     ]
     for (const t of jumps.slice(1)) {
       while (milestones.length && milestones[0][0] <= t) {
         const [time, total, lights, bonus] = milestones.shift()
+        if (time === 9.4) {
+          // The last star arrives and its light expires in the same frame.
+          await advance(9.23)
+          await page.clock.fastForward(80)
+          ms += 80
+        }
         await advance(time)
         assert.equal(await score(), total, 'score at ' + time)
         assert.equal(await el('.rk-lights [data-lit]').count(), lights, 'lights at ' + time)
@@ -131,6 +157,15 @@ async function course(engine, phone, jumps) {
     await page.keyboard.press('Escape')
     assert.equal(await mode(), 'ready')
     assert.equal(await el('.rk-lights [data-lit]').count(), 0)
+    // Pause decorative effects during takeoff, then restore them after
+    // the dust has expired. Expired particles must never stop the run.
+    await jump()
+    await page.clock.runFor(135)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.runFor(820)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.clock.runFor(2300)
+    assert.equal(await mode(), 'over', 'physics is still running after a motion preference change')
     assert.deepEqual(issues, [])
     console.log(engine, phone ? 'touch' : 'keyboard', 'passed')
   } finally {
