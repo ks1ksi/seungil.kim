@@ -24,12 +24,24 @@ const tune = [
 ]
 // How Cheese says meow to it all.
 const CALLS = {
-  pet: { loud: 0.45 },
-  treat: { pitch: 1.08, loud: 0.45 },
-  fish: { pitch: 1.14, loud: 0.36 },
-  punch: { pitch: 1.12, loud: 0.65 },
-  rescue: { pitch: 1.04, loud: 0.5 },
-  fall: { pitch: 0.88, loud: 0.45 },
+  pet: { clip: 'hello', loud: 0.42 },
+  treat: { clip: 'ask', loud: 0.32 },
+  fish: { clip: 'hello', pitch: 1.06, loud: 0.32 },
+  punch: { clip: 'hey', loud: 0.47 },
+  rescue: { clip: 'cheer', loud: 0.42 },
+  fall: { clip: 'hello', pitch: 0.88, loud: 0.45 },
+}
+// Both pickups keep their chime. Leave room for the song and for actions
+// already scheduled ahead of a landing, even if a fish arrives first.
+const PICKUP_GAP = 3
+export function createGameVoice(ctx, buffer) {
+  let mouth, last = -Infinity
+  return (name, at) => {
+    if ((name === 'fish' || name === 'treat') && at - last < PICKUP_GAP) return
+    mouth?.setTargetAtTime(0, at, 0.02)
+    mouth = meow(ctx, buffer, at, CALLS[name])
+    last = at
+  }
 }
 const freq = (step) => 440 * Math.pow(2, (step - 69) / 12)
 export function createSound(song, cry) {
@@ -81,15 +93,8 @@ export function createSound(song, cry) {
       beat = (beat + 1) % 64
     }
   }
-  // The meow once it has arrived, and the last one of it.
-  let real, mouth
+  let call
   let landed = 0
-  function call(name, t) {
-    if (!real) return
-    // One mouth, one call.
-    mouth?.setTargetAtTime(0, t, 0.02)
-    mouth = meow(ctx, real, t, CALLS[name])
-  }
   function effect(name, count = 1) {
     // The song keeps up with the pigeon even while nobody listens.
     if (name === 'boss') fight = true
@@ -108,7 +113,7 @@ export function createSound(song, cry) {
       note(45, landed, 0.42, 0.3, 'sine', -21)
       note(33, landed, 0.16, 0.12, 'square', -12)
     }
-    if (CALLS[name]) call(name, name === 'punch' ? landed - 0.06 : name === 'rescue' ? Math.max(now + 0.1, landed + 0.5) : now)
+    if (CALLS[name]) call?.(name, name === 'punch' ? landed - 0.06 : name === 'rescue' ? Math.max(now + 0.1, landed + 0.5) : now)
     if (name === 'jump' || name === 'double') {
       note(name === 'double' ? 69 : 62, now, 0.16, 0.068, 'triangle', 10)
     } else if (name === 'spring') {
@@ -143,7 +148,7 @@ export function createSound(song, cry) {
   const fetchFiles = () => (files ??= [cry, song].map((url) => (url ? load(url) : Promise.reject(new Error('No sound')))))
   function decodeAll() {
     const [meowed, sung] = fetchFiles().map((file) => file.then((data) => decode(ctx, data)))
-    meowed.then((buffer) => (real = buffer)).catch(() => {})
+    meowed.then((buffer) => (call = createGameVoice(ctx, buffer))).catch(() => {})
     sung.then((buffer) => (track = createSong(ctx, buffer, fight ? 'boss' : 'intro'))).catch(() => (alone = true))
   }
   function sync() {

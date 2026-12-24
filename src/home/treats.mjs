@@ -1,4 +1,5 @@
 import frames from './treats.json'
+import { mealDuration } from '../voice.mjs'
 // What Cheese gets to eat. Each treat arrives in its own way, and Cheese eats
 // it in its own way. The pictures come from tools/toon/treats.mjs: the same
 // model, light and ink as Cheese, at the same scale. home.mjs lends the hands.
@@ -106,7 +107,7 @@ window.cheeseTreats = ({ home, url, cry, eat, say, perform, spot, look, lookAhea
       })
       at(420, () => {
         perform(['want'], 700)
-        cry()
+        cry({ clip: 'hello' })
       })
       at(770, () =>
         move(tin, 260, (p) => {
@@ -152,7 +153,7 @@ window.cheeseTreats = ({ home, url, cry, eat, say, perform, spot, look, lookAhea
       toss(fish, from, [x, y], 640, 90, (p, px, py) => fish.put(px, py, lean * (1 - p) + wriggle(p * 0.64) * 10))
       at(330, () => {
         perform(['reach'], 1100)
-        cry({ pitch: 1.08 })
+        cry({ clip: 'hey', loud: 0.32 })
       })
       at(650, () => {
         say('got it!', 750)
@@ -191,20 +192,20 @@ window.cheeseTreats = ({ home, url, cry, eat, say, perform, spot, look, lookAhea
         tube.style.opacity = Math.min(1, p * 5)
       })
       look(tipX, tipY + 30)
-      at(300, () => {
-        perform(['want'], 500)
-        cry()
+      at(160, () => {
+        perform(['want'], 570)
+        cry({ clip: 'ask', loud: 0.4 })
       })
       at(730, () => {
         lookAhead()
-        // One lick every half second, as in the sound.
+        // Four tongue strokes during the wet-food recording.
         perform(['lick0', 'lick1'], 250, 2050)
         say('churu~', 2000)
         eat('churu')
         move(tube, 2050, (p) => {
           tube.show('churu' + Math.min(4, Math.floor(p * 5)))
-          // Pushed up a little with every squeeze.
-          const push = Math.sin(((p * 5) % 1) * Math.PI)
+          // Squeeze with each lick, independently of the five fill levels.
+          const push = Math.sin(((p * 4) % 1) * Math.PI)
           tube.put(x + push * 3 * k, y - push * 6 * k, push * 1.5)
         })
       })
@@ -237,10 +238,11 @@ window.cheeseTreats = ({ home, url, cry, eat, say, perform, spot, look, lookAhea
     // With reduced motion, or no picture, the treat is only named and eaten.
     const [word, face] = words[kind]
     const plain = () => {
-      say(word, 1300)
+      const duration = Math.max(1300, mealDuration(kind))
+      say(word, duration)
       eat(kind)
-      perform([face], 1300)
-      at(1300, () => glad('yum!'))
+      perform([face], duration)
+      at(duration, () => glad('yum!'))
     }
     if (!moving()) return plain()
     if (loaded()) return table[kind]([x, y])
@@ -252,6 +254,7 @@ window.cheeseTreats = ({ home, url, cry, eat, say, perform, spot, look, lookAhea
       () => waiting && plain(),
     )
   }
+  serve.cancel = clear
   // A heart for being petted, once the pictures are here.
   serve.heart = (scale) => (loaded() ? paint('heart', scale) : null)
   return serve

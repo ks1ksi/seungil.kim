@@ -25,7 +25,8 @@ body {
   --edge: clamp(20px, 4.6vw, 84px);
   --row: clamp(54px, 8.6vh, 104px);
   /* Two lines of name, and the cat that sits beside the second. */
-  --name: min(27.4vw, (100vh - 6 * var(--row) - 86px) / 1.86, 380px);
+  --name-height: 1.86;
+  --name: min(27.4vw, (100vh - 6 * var(--row) - 86px) / var(--name-height), 380px);
   --cat: calc(var(--name) * 1.64);
   box-sizing: border-box;
   display: grid;
@@ -40,7 +41,7 @@ body {
 @supports (height: 100svh) {
   .home {
     --row: clamp(54px, 8.6svh, 104px);
-    --name: min(27.4vw, (100svh - 6 * var(--row) - 86px) / 1.86, 380px);
+    --name: min(27.4vw, (100svh - 6 * var(--row) - 86px) / var(--name-height), 380px);
     min-height: 100svh;
   }
 }
@@ -252,10 +253,29 @@ body {
     transform: translate(4px, -4px);
   }
 }
-/* On a phone the speech bubble fits between the name and Cheese. */
+/* Leave the ears below Seungil and the swinging tail left of the blog URL. */
 @media (max-width: 759px) and (min-height: 501px) {
+  .home {
+    --name-height: 2.2;
+    --cat: max(80px, calc(var(--name) * 1.64));
+  }
+  .home h1 {
+    padding-bottom: 0.54em;
+  }
+  .home p {
+    font-size: clamp(13px, 4.8vw, 16px);
+  }
+  .cat {
+    /* The tail stays in the first 30% of the canvas. Reserve the URL,
+       arrow and a little breathing room even on tall, narrow screens. */
+    --url-space: calc(max(56px, var(--row) * 1.05) + 40px);
+    right: max(2vw, calc(var(--edge) + var(--url-space) - var(--cat) * 0.7));
+  }
   .cat span {
-    top: 40%;
+    top: auto;
+    bottom: 34%;
+    right: 75%;
+    font-size: clamp(13px, calc(var(--name) * 0.15), 20px);
   }
 }
 @media (hover: hover) {

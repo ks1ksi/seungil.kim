@@ -1,6 +1,7 @@
 const { chromium, webkit, firefox } = require('playwright-core'),
   assert = require('node:assert/strict')
 const serve = require('./serve.cjs')
+const clips = require('../src/meows.json')
 let url, server
 
 async function check(engine) {
@@ -17,7 +18,7 @@ async function check(engine) {
       const asked = []
       page.on('pageerror', (e) => issues.push(e.message))
       page.on('request', (r) => asked.push(r.url()))
-      // Every sound that starts, as [seconds, whether it goes round].
+      // Log the buffer, loop flag and the selected slice for packed sounds.
       await page.addInitScript(() => {
         window.contexts = []
         window.sounds = []
@@ -37,7 +38,7 @@ async function check(engine) {
         }
         const start = AudioBufferSourceNode.prototype.start
         AudioBufferSourceNode.prototype.start = function (...args) {
-          window.sounds.push([this.buffer.duration, this.loop])
+          window.sounds.push([this.buffer.duration, this.loop, args[1], args[2]])
           return start.apply(this, args)
         }
       })
@@ -113,9 +114,11 @@ async function check(engine) {
         await (phone ? page.touchscreen.tap(...spot) : page.mouse.click(...spot))
         await page.waitForTimeout(1500)
       }
-      assert.deepEqual(await page.evaluate(() => ['tuna!!', 'got it!', 'churu~'].filter((word) => !window.heard.has(word))), [])
-      const meows = (await sounds()).filter(([seconds, loop]) => !loop && seconds < 1)
-      assert.ok(meows.length >= 3, 'Cheese asks for every treat')
+      const calls = { 'tuna!!': clips.hello, 'got it!': clips.hey, 'churu~': clips.ask }
+      const order = (await page.evaluate(() => [...window.heard])).filter((word) => Object.hasOwn(calls, word))
+      assert.equal(order.length, 3, 'all three treats appeared')
+      const meows = (await sounds()).filter(([seconds, loop]) => !loop && seconds < 4).map((sound) => sound.slice(2))
+      assert.deepEqual(meows, order.map((word) => calls[word]), 'each treat gets its own call, in throw order')
       assert.equal((await sounds()).filter(([seconds]) => seconds > 5 && seconds < 5.6).length, 3, 'and every meal has its own sound')
       await page.waitForFunction(() => !document.querySelector('.fx'))
       await page.waitForTimeout(1100)
@@ -156,8 +159,12 @@ async function check(engine) {
         await new Promise((done) => setTimeout(done, 1200))
         await route.continue()
       })
+      // Opening the game mid-throw must also cancel the meal's delayed effects.
+      await (phone ? page.touchscreen.tap(...spot) : page.mouse.click(...spot))
+      const entering = (await sounds()).length
       await press()
-      await home.waitFor({ state: 'hidden' })
+      await home.waitFor({ state: 'hidden', timeout: 15000 })
+      assert.equal(await page.locator('.home .fx.pic').count(), 0)
       assert.deepEqual(await state(), ['#cheese', true, false])
       const mode = () => page.locator('#skyline-cat').getAttribute('data-mode')
       assert.equal(await mode(), 'ready')
@@ -166,6 +173,7 @@ async function check(engine) {
       const music = (state) => page.waitForFunction((state) => window.contexts[1]?.state === state, state)
       await music('running')
       await page.waitForFunction(() => window.sounds.some(([seconds]) => seconds > 90))
+      assert.ok(!(await sounds()).slice(entering).some(([seconds]) => seconds > 5 && seconds < 7), 'no chewing or purring in the game')
       assert.equal(await page.evaluate(() => window.notes), 0)
       assert.equal(await page.locator('.rk-sound').getAttribute('aria-pressed'), 'true')
       await page.keyboard.press('Space')
@@ -224,7 +232,12 @@ async function check(engine) {
       const calm = await context.newPage()
       await calm.emulateMedia({ reducedMotion: 'reduce' })
       await calm.goto(url)
-      await calm.waitForTimeout(500)
+      // Compare settled frames, even when WebKit takes time to warm up the GPU.
+      await calm.locator('.home.playful').waitFor()
+      await calm.evaluate(async () => {
+        await document.fonts.ready
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      })
       const still = await calm.screenshot()
       await calm.waitForTimeout(700)
       assert.ok(still.equals(await calm.screenshot()), 'Cheese holds still')

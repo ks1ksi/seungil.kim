@@ -40,7 +40,7 @@ node tools/toon/home.mjs     # 링크 페이지 치즈
 node tools/toon/treats.mjs   # 먹이
 node tools/toon/bake.mjs plaid flower props cut-plaid cut-flower   # 게임
 python3 tools/toon/pack.py   # 압축
-python3 tools/cat.py <폴더>      # 고양이와 먹는 소리. 원본 주소는 파일 첫머리에 있습니다.
+python3 tools/cat.py <폴더>      # 고양이 소리와 재생 구간(src/meows.json). 원본 주소는 파일 첫머리에 있습니다.
 python3 tools/song.py song.wav   # 노래. MP3로 바꾸는 명령은 파일 첫머리에 있습니다.
 ```
 
@@ -55,4 +55,6 @@ npm run build && npm run test:all
 
 ## 라이선스
 
-고양이와 먹는 소리는 [BigSoundBank](https://bigsoundbank.com/)와 [OpenGameArt](https://opengameart.org/)의 CC0 녹음입니다. 글꼴은 모두 SIL OFL 1.1입니다. [링크 페이지](src/home/fonts.LICENSE.txt), [게임](src/toon/letters.LICENSE.txt)
+치즈 목소리는 [Joseph SARDIN이 녹음한 Elix의 울음 네 가지](https://bigsoundbank.com/small-mewing-of-a-cat-s0098.html), 츄르 소리는 [Valerie-Vivegnis의 고양이가 습식 사료를 먹는 녹음](https://freesound.org/people/Valerie-Vivegnis/sounds/865417/)을 사용합니다. 두 녹음과 나머지 [BigSoundBank](https://bigsoundbank.com/) 및 [OpenGameArt](https://opengameart.org/) 효과음은 CC0입니다.
+
+글꼴은 모두 SIL OFL 1.1입니다. [링크 페이지](src/home/fonts.LICENSE.txt), [게임](src/toon/letters.LICENSE.txt)

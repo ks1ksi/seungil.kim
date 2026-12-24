@@ -171,7 +171,7 @@ export class Scene {
       if (kind === 'fish' || kind === 'treat') this.snackAt = t
       if (boss) this.shots.push({ t, x: x - run.x, y, life: 0.3 })
     } else if (kind === 'perfect') {
-      this.pops.push({ t, y: run.y - 52 })
+      this.pops.push({ t, y: run.y - 88 })
       if (boss) this.shots.push({ t, x: 8, y: run.y - 16, life: 0.3 })
     } else if (kind === 'special') {
       this.cut = boss || !this.cut ? CUT : SHORT
@@ -761,7 +761,17 @@ export class Scene {
       if (running) this.projectiles(run, t)
       for (const p of this.pops) {
         const age = (t - p.t) / 0.5
-        if (age < 1) text(c, 'PERFECT', anchor + 40, ground + p.y - 12 * easeOut(age), 13, { scale: pop(age * 3.2), alpha: 1 - age ** 5, color: '#ffe95c', shade: '#ff7a3c' })
+        if (age >= 1) continue
+        // Float above the jump arc. A double jump can rise past that arc.
+        const y = ground + Math.min(p.y - 28 * easeOut(age), run.y - 58)
+        // Choose a side from the takeoff height so it never jumps sideways.
+        const beside = ground + p.y - 28 < this.top + 52
+        text(c, 'PERFECT', anchor + (beside ? 78 : 10), beside ? this.top + 52 : y, 13, {
+          scale: pop(age * 3.2),
+          alpha: 1 - age ** 5,
+          color: '#ffe95c',
+          shade: '#ff7a3c',
+        })
       }
       this.pops = this.pops.filter((p) => t - p.t < 0.5)
     }

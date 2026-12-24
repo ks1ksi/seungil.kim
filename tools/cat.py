@@ -1,14 +1,14 @@
-# The recordings behind Cheese: the voice of a real cat, and people who eat a
-# little faster than they did. All are CC0:
-#   0098.wav  https://bigsoundbank.com/small-mewing-of-a-cat-s0098.html (second call)
+# Recordings behind Cheese. All are CC0:
+#   0098.wav  https://bigsoundbank.com/small-mewing-of-a-cat-s0098.html (Elix, four calls)
 #   1010.wav  https://bigsoundbank.com/cat-purring-3-s1010.html
 #   0353.wav  https://bigsoundbank.com/mouth-noises-2-s0353.html
-#   0239.wav  https://bigsoundbank.com/licking-2-s0239.html
+#   865417.mp3  https://freesound.org/people/Valerie-Vivegnis/sounds/865417/
+#   Save https://cdn.freesound.org/previews/865/865417_15375955-hq.mp3 as 865417.mp3.
 #   crunch.2.ogg, crunch.3.ogg  https://opengameart.org/content/7-eating-crunches
 #   pip install numpy scipy
 #   python3 tools/cat.py <folder with all of them>
-# The song sings with the same meow, so run tools/song.py after this.
-import subprocess,sys,numpy as np
+import json,subprocess,sys,numpy as np
+from pathlib import Path
 from scipy.signal import butter,sosfilt
 R=44100
 def load(name):return np.frombuffer(subprocess.run(['ffmpeg','-v','error','-i',sys.argv[1]+'/'+name,'-ac','1','-ar',str(R),'-f','f32le','-'],capture_output=True,check=True).stdout,np.float32).astype(float)
@@ -16,9 +16,31 @@ def save(x,name,rate):subprocess.run(['ffmpeg','-v','error','-y','-f','f32le','-
 def loud(x,w=.02):w=int(w*R);return np.sqrt(np.convolve(x**2,np.ones(w)/w,'same')).max()
 high=lambda x,f:sosfilt(butter(2,f,'high',fs=R,output='sos'),x)
 
-x=high(load('0098.wav'),220)[int(1.01*R):int(1.82*R)]
-a,b=int(.012*R),int(.07*R);x[:a]*=np.linspace(0,1,a);x[-b:]*=np.linspace(1,0,b)
-save(x*.24/loud(x),'cheese-meow.mp3','80k')
+def fade(x, attack, release):
+    a, b = round(attack*R), round(release*R)
+    x[:a] *= np.linspace(0, 1, a)
+    x[-b:] *= np.linspace(1, 0, b)
+    return x
+
+# Keep the original greeting first. One download, with room for MP3 padding
+# between calls. Web Audio takes the offset and duration in buffer seconds.
+def calls():
+    recording = high(load('0098.wav'), 220)
+    cuts = {'hello': (1.01, 1.82), 'cheer': (.055, .735),
+            'ask': (2.115, 2.695), 'hey': (3.17, 3.86)}
+    gap = np.zeros(round(.10*R))
+    clips, index = [], {}
+    offset = 0
+    for name, (start, end) in cuts.items():
+        clip = recording[round(start*R):round(end*R)].copy()
+        fade(clip, .012, .07)
+        clips.extend((clip * min(.24/loud(clip), .9/max(abs(clip))), gap))
+        index[name] = [round(offset/R, 4), round(len(clip)/R + .05, 4)]
+        offset += len(clip) + len(gap)
+    save(np.concatenate(clips), 'cheese-meow.mp3', '56k')
+    Path('src/meows.json').write_text(json.dumps(index, indent=2) + '\n')
+
+calls()
 
 # A purr that goes round: whole breaths, joined where both ends beat together.
 # Most of it lies below what a phone can play, so the rest is lifted a little.
@@ -41,9 +63,9 @@ crunch=np.zeros(int(.75*R))
 for i,name in enumerate(('crunch.2.ogg','crunch.3.ogg')):
     x=fast(name,1.2);t=np.where(env(x)>env(x).max()*.12)[0];x=x[max(0,t[0]-int(.01*R)):t[-1]+int(.06*R)]
     k=int(i*.42*R);x=x[:len(crunch)-k];crunch[k:k+len(x)]+=x/env(x,.03).max()*(1-.12*i)
-x=fast('0239.wav',1);t=np.where(env(x)>env(x).max()*.08)[0];one=x[max(0,t[0]-200):t[-1]+400];lick=np.zeros(int(2.05*R))
-for i in range(4):# a lick every half second, as the tongue goes
-    p=1+.05*(i*7%3-1);x=np.interp(np.arange(int(len(one)/p))*p,np.arange(len(one)),one);k=int(i*.5*R);x=x[:len(lick)-k];lick[k:k+len(x)]+=x
+# Four natural tongue strokes in one continuous wet-food take.
+lick = high(load('865417.mp3'), 180)[round(3.17*R):round(5.22*R)]
+fade(lick, .025, .10)
 meals=np.zeros(int(5.3*R))
 for at,x in((.1,munch),(1.9,crunch),(2.9,lick)):k=int(at*R);meals[k:k+len(x)]=level(x)
 save(meals,'cheese-eats.mp3','80k')

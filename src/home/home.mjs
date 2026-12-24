@@ -271,7 +271,7 @@ const hands = {
     say(full ? 'full!' : text, full ? 1800 : 1000)
     // Content, and only now: nobody purrs with a full mouth.
     voice?.purr(full ? 2.4 : 1.5)
-    if (text === 'more?' && !full) voice?.say({ pitch: 1.08 })
+    if (text === 'more?' && !full) voice?.say({ clip: 'ask', loud: 0.36 })
     perform(['smile'], full ? 1500 : 900)
     if (full) setTimeout(() => now() > act.until && (busy = now() - 1e6), 1700)
   },
@@ -284,6 +284,7 @@ function stock() {
 function feed(x, y) {
   stir(true)
   stock()
+  voice?.interrupt()
   serve?.(x, y)
 }
 header.addEventListener('click', (e) => {
@@ -328,7 +329,7 @@ window.addEventListener(
     stir()
     onTail = !home.hidden && !e.target.closest?.('a') && ready() && touchTail(e.clientX, e.clientY, e.pointerType === 'mouse' ? undefined : 0.11)
     hear(e)
-    if (onTail) voice?.say({ pitch: 1.16, loud: 0.6 })
+    if (onTail) voice?.say({ clip: 'hey' })
   },
   { passive: true }
 )
@@ -339,7 +340,7 @@ window.addEventListener(
     stir()
     if (calm.matches) return
     look(e.clientX, e.clientY)
-    if (ready() && touchTail(e.clientX, e.clientY)) voice?.say({ pitch: 1.16, loud: 0.6 })
+    if (ready() && touchTail(e.clientX, e.clientY)) voice?.say({ clip: 'hey' })
   },
   { passive: true }
 )
@@ -386,6 +387,8 @@ function iris(from, to) {
 async function open(quick) {
   if (opened) return
   opened = true
+  serve?.cancel()
+  voice?.interrupt()
   const game = fetchGame()
   smile(true)
   night.hidden = false
@@ -434,9 +437,9 @@ button.addEventListener('click', (e) => {
   const petting = e.detail > 0 && (stroke?.far || onTail)
   stroke = null
   if (opened || petting) return
-  voice?.say()
   history.pushState({ cheese: true }, '', '#cheese')
   open()
+  voice?.say()
 })
 for (const name of ['pointerenter', 'touchstart', 'focus']) button.addEventListener(name, () => fetchGame().catch(() => {}), { passive: true, once: true })
 if (location.hash === '#cheese') open(true)

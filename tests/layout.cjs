@@ -1,5 +1,5 @@
-const pw = require('playwright-core'),
-  { pathToFileURL } = require('node:url')
+const pw = require('playwright-core')
+const serve = require('./serve.cjs')
 const tests = [
   [360, 915],
   [1024, 1366],
@@ -13,6 +13,7 @@ const tests = [
   [912, 1368],
   [1366, 768],
   [280, 540],
+  [320, 501],
   [375, 320],
   [430, 324],
   [480, 320],
@@ -82,9 +83,14 @@ function profile([width, height]) {
   if (hit(role, button) || names.some((n) => hit(role, { ...n.toJSON(), top: n.top + n.height * 0.14 }))) issues.push('role line is crowded')
   if (names.some((n) => n.right > width || n.left < 0)) issues.push('name clips')
   if (hit(names[1], button)) issues.push('cat covers Kim')
+  if (width < 760 && height > 500) {
+    const url = words(one('.blog small'))
+    if (cat.left + 0.3 * cat.width > url.left - 4) issues.push('tail reaches the blog URL')
+    if (hit(role, get(one('.sound')))) issues.push('speaker covers the role')
+  }
   return issues
 }
-async function check(engine) {
+async function check(engine, url) {
   const b = await pw[engine].launch(
     engine === 'chromium' ? { executablePath: pw.chromium.executablePath() } : {}
   )
@@ -97,7 +103,6 @@ async function check(engine) {
     })
     const faults = []
     p.on('pageerror', (e) => faults.push(e.message))
-    const url = pathToFileURL(process.cwd() + '/dist/index.html').href
     const links = await b.newPage({ viewport: { width: 320, height: 568 }, hasTouch: true, deviceScaleFactor: 1 })
     links.on('pageerror', (e) => faults.push(e.message))
     await links.goto(url)
@@ -108,7 +113,12 @@ async function check(engine) {
     let issues = 0
     for (const [width, height] of tests) {
       await p.setViewportSize({ width, height })
-      await p.waitForTimeout(80)
+      // On WebKit a previous, taller viewport can still be on the canvas
+      // until ResizeObserver runs. Wait for the new aspect ratio.
+      await p.waitForFunction(([w, h]) => {
+        const canvas = document.querySelector('.rk-sky')
+        return canvas.width > 0 && Math.abs(canvas.height - canvas.width * h / w) <= 1
+      }, [width, height], { polling: 25, timeout: 5000 })
       await links.setViewportSize({ width, height })
       await links.waitForTimeout(30)
       const list = await links.evaluate(profile, [width, height])
@@ -173,7 +183,12 @@ async function check(engine) {
   }
 }
 ;(async () => {
-  for (const e of process.argv.slice(2)) await check(e)
+  const server = await serve()
+  try {
+    for (const e of process.argv.slice(2)) await check(e, server.url)
+  } finally {
+    server.close()
+  }
 })().catch((e) => {
   console.error(e)
   process.exitCode = 1
