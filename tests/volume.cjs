@@ -212,7 +212,8 @@ async function check(engine, url) {
       await fresh.mouse.down()
       await fresh.mouse.move(track.x + track.width * 0.5, track.y + track.height / 2, { steps: 4 })
       await fresh.mouse.up()
-      await fresh.waitForFunction(() => document.activeElement.matches('.rk-action'))
+      // WebKit never focuses a dragged slider, so there the page keeps the keys.
+      await fresh.waitForFunction(() => !document.activeElement.matches('input'))
       const set = await slider.inputValue()
       assert.ok(set > 20 && set < 80)
       assert.equal(await fresh.evaluate(() => localStorage.getItem('cheese-volume-v1')), set, 'a drag is saved')

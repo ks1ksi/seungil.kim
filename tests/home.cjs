@@ -54,12 +54,14 @@ async function check(engine) {
       assert.equal(await page.locator('.rk-stage').count(), 0)
       await page.waitForTimeout(500)
       assert.ok(!asked.some((u) => /cheese-rush|props|\.mp3/.test(u)), 'the game was fetched too early')
-      // The head turns only follow a mouse, so a phone never downloads them.
-      if (engine === chromium) assert.equal(asked.some((u) => /cheese-looks/.test(u)), !phone)
       // Cheese says hello once, then looks around.
       // A cold shader cache can take longer than a DOM action. Give the
       // renderer its own startup budget, then check the actual greeting.
       await page.locator('.home.playful').waitFor({ timeout: 20000 })
+      // The head turns only follow a mouse, so a phone never downloads them.
+      // Nor does a fast GPU, which draws Cheese live without any sheet.
+      const drawn = asked.some((u) => /cheese-moves/.test(u))
+      if (engine === chromium) assert.equal(asked.some((u) => /cheese-looks/.test(u)), drawn && !phone)
       await page.locator('.cat .on').waitFor({ state: 'attached' })
       await page.waitForTimeout(2000)
       if (!phone) {
