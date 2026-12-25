@@ -4,7 +4,8 @@ import style from './volume.css'
 
 // One switch, an adjustable range, and an unobtrusive first-visit notice.
 // A native slider keeps touch, keyboard and assistive technology in sync.
-export function volumeControl(button, change) {
+// Released runs once a pointer lets go of the slider.
+export function volumeControl(button, change, released) {
   const game = button.classList.contains('rk-sound')
   const ko = /^ko/i.test(navigator.language)
   const words = (kr, en) => (ko ? kr : en)
@@ -42,6 +43,8 @@ export function volumeControl(button, change) {
   }
   let timer,
     dragLevel,
+    keyLevel,
+    keyedAt = -Infinity,
     restoring = false,
     pending = false
   function sync() {
@@ -119,8 +122,17 @@ export function volumeControl(button, change) {
     input.focus({ preventScroll: true })
   })
   input.addEventListener('input', () => {
-    if (!input.valueAsNumber && dragLevel) setVolume(dragLevel)
-    setVolume(input.valueAsNumber)
+    const n = input.valueAsNumber
+    if (!dragLevel) {
+      // Arrow keys reach zero one step at a time. Remember where this
+      // descent began, unless the visitor paused at a level on the way.
+      const now = performance.now()
+      if (n > (muted() ? 0 : volume()) || now - keyedAt > 1500) keyLevel = volume()
+      if (n > keyLevel) keyLevel = n
+      keyedAt = now
+    }
+    if (!n) setVolume(dragLevel || keyLevel)
+    setVolume(n)
     sync()
     change(false)
     later()
@@ -132,7 +144,10 @@ export function volumeControl(button, change) {
   function release() {
     if (!dragLevel) return
     dragLevel = 0
+    keyedAt = -Infinity
     later()
+    // The slider still has to commit its value after this event.
+    if (released) setTimeout(released)
   }
   window.addEventListener('pointerup', release)
   window.addEventListener('pointercancel', release)

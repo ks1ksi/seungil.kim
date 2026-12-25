@@ -112,6 +112,14 @@ async function check(engine, url) {
     await level(game, 100)
     await game.press('ArrowLeft')
     await level(game, 99)
+    // Stepping down to zero restores the level where the descent began.
+    await game.fill('5')
+    await page.waitForTimeout(1600)
+    for (let i = 0; i < 5; i++) await game.press('ArrowLeft')
+    await level(game, 0)
+    assert.deepEqual(await store(), ['5', 'off'])
+    await press('.rk-sound')
+    await level(game, 5)
     if (mobile) {
       await page.setViewportSize({ width: 375, height: 320 })
       await page.waitForFunction(
@@ -191,6 +199,34 @@ async function check(engine, url) {
     )
     await fresh.locator('.rk-action').press('Space')
     await fresh.waitForFunction(() => starts.some((duration) => duration > 90))
+    // Neither a drag nor a focused slider may swallow the next jump.
+    const slider = fresh.locator('#volume-game input')
+    const focused = () => fresh.evaluate(() => document.activeElement.className)
+    for (const key of ['Space', 'ArrowUp']) {
+      await fresh.goto('about:blank')
+      await fresh.goto(url + '#cheese')
+      await fresh.locator('.home').waitFor({ state: 'hidden' })
+      await fresh.locator('.rk-sound').hover()
+      const track = await slider.boundingBox()
+      await fresh.mouse.move(track.x + track.width * 0.9, track.y + track.height / 2)
+      await fresh.mouse.down()
+      await fresh.mouse.move(track.x + track.width * 0.5, track.y + track.height / 2, { steps: 4 })
+      await fresh.mouse.up()
+      await fresh.waitForFunction(() => document.activeElement.matches('.rk-action'))
+      const set = await slider.inputValue()
+      assert.ok(set > 20 && set < 80)
+      assert.equal(await fresh.evaluate(() => localStorage.getItem('cheese-volume-v1')), set, 'a drag is saved')
+      await fresh.keyboard.press(key)
+      assert.equal(await fresh.locator('#skyline-cat').getAttribute('data-mode'), 'running', key + ' after a drag')
+      assert.equal(await slider.inputValue(), set)
+    }
+    await fresh.keyboard.press('Escape')
+    await fresh.locator('.rk-sound').hover()
+    await slider.focus()
+    await fresh.keyboard.press('Space')
+    assert.equal(await fresh.locator('#skyline-cat').getAttribute('data-mode'), 'running', 'Space on the slider')
+    assert.ok(await slider.isHidden())
+    assert.equal(await focused(), 'rk-action')
     assert.deepEqual(errors, [])
     console.log(
       engine.name(),
