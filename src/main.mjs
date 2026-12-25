@@ -416,10 +416,17 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   home.addEventListener('click', leave)
   cheese.addEventListener('click', changeOutfit)
   scarf.addEventListener('click', changeOutfit)
-  const controls = volumeControl(speaker, () => {
-    sound.want(!muted())
-    sound.wake()
-  })
+  // Arrows adjust a focused slider, so hand the keyboard back after a drag.
+  const controls = volumeControl(
+    speaker,
+    () => {
+      sound.want(!muted())
+      sound.wake()
+    },
+    () => {
+      if (shown && document.activeElement?.matches('.rk-hud input[type=range]')) action.focus({ preventScroll: true })
+    },
+  )
   sound.want(!muted())
   if (!root.closest('.night')) controls.show()
   // A press on the mute button itself must not start a sound first.
@@ -441,7 +448,15 @@ export function mount({ record, outfit, novice = false, onBest, onOutfit, onLear
   }
   document.addEventListener('keydown', (ev) => {
     if (ev.defaultPrevented || ev.altKey || ev.metaKey || ev.ctrlKey || ev.isComposing || quiet()) return
-    if (ev.target.matches?.('input[type=range]')) return
+    if (ev.target.matches?.('input[type=range]')) {
+      // Space does nothing on a slider. Here it always means jump.
+      if (ev.code !== 'Space') return
+      ev.preventDefault()
+      if (ev.repeat) return
+      controls.close()
+      action.focus({ preventScroll: true })
+      return play()
+    }
     // A held Enter repeats native clicks. One press is one jump, as with Space.
     if (ev.key === 'Enter' && ev.repeat && ev.target === action) return ev.preventDefault()
     const keys = ['Space', 'ArrowUp', 'KeyW', 'KeyP', 'Escape', 'KeyR', 'KeyC']
