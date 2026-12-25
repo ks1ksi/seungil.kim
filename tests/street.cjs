@@ -125,11 +125,13 @@ async function test() {
           const g = Math.abs(a[i + 1] - b[i + 1])
           const blue = Math.abs(a[i + 2] - b[i + 2])
           if (b[i + 3] !== 255) throw Error('Transparent sky')
-          diff += r + g + blue
+          // Blending in 8 bits can round a whole sky one or two levels apart,
+          // depending on the browser. Nobody can see that, so leave it out.
+          for (const d of [r, g, blue]) if (d > 2) diff += d
           if (Math.max(r, g, blue) > 35) outliers++
         }
         const pixels = width * height
-        samples.push({ tick, draws, quads, uploads, mae: diff / (3 * pixels), fraction: outliers / pixels })
+        samples.push({ tick, pixels, draws, quads, uploads, mae: diff / (3 * pixels), fraction: outliers / pixels })
         peak = Math.max(peak, allocated.size)
       }
       check(0)
@@ -187,7 +189,10 @@ async function test() {
       const reason = JSON.stringify(sample)
       assert.ok(sample.draws > 0 && sample.draws <= 2 && sample.quads >= 4, reason)
       // Canvas 2D and GLSL differ slightly in edge filtering and integer rounding.
-      assert.ok(sample.mae < 0.22 && sample.fraction < 0.001, reason)
+      // With the rounding left out, a sound phone frame stays below 0.009. The
+      // small one has more edges per pixel and reached 0.05 on an Apple M4.
+      const limit = sample.pixels > 360 * 240 ? 0.02 : 0.1
+      assert.ok(sample.mae < limit && sample.fraction < 0.001, reason)
     }
     console.log(
       'GPU street:',
